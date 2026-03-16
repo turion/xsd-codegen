@@ -5,6 +5,7 @@ module XSD.GeneratedSchema where
 import qualified Data.Text as T
 import qualified Data.XML.Types as XML
 import Data.Time (Day, UTCTime)
+import qualified XSD.Types as XSD
 
 -- Generated types
 -- Qualified name (namespace URI, local name)
@@ -81,100 +82,100 @@ nodeContentToText :: XML.Element -> T.Text
 nodeContentToText e = T.concat [t | XML.NodeContent (XML.ContentText t) <- XML.elementNodes e]
 
 -- Element parsers
-parseSchema :: XML.Element -> Maybe Schema
-parseSchema = parseElementWith "schema" Schema
-parseAnyAttribute :: XML.Element -> Maybe AnyAttribute
-parseAnyAttribute = parseElementWith "anyAttribute" AnyAttribute
-parseComplexContent :: XML.Element -> Maybe ComplexContent
-parseComplexContent = parseElementWith "complexContent" ComplexContent
-parseOpenContent :: XML.Element -> Maybe OpenContent
-parseOpenContent = parseElementWith "openContent" OpenContent
-parseDefaultOpenContent :: XML.Element -> Maybe DefaultOpenContent
-parseDefaultOpenContent = parseElementWith "defaultOpenContent" DefaultOpenContent
-parseSimpleContent :: XML.Element -> Maybe SimpleContent
-parseSimpleContent = parseElementWith "simpleContent" SimpleContent
-parseComplexType :: XML.Element -> Maybe ComplexType
-parseComplexType = parseElementWith "complexType" ComplexType
-parseElement :: XML.Element -> Maybe Element
-parseElement = parseElementWith "element" Element
-parseAll :: XML.Element -> Maybe All
-parseAll = parseElementWith "all" All
-parseChoice :: XML.Element -> Maybe Choice
-parseChoice = parseElementWith "choice" Choice
-parseSequence :: XML.Element -> Maybe Sequence
-parseSequence = parseElementWith "sequence" Sequence
-parseGroup :: XML.Element -> Maybe Group
-parseGroup = parseElementWith "group" Group
-parseAny :: XML.Element -> Maybe Any
-parseAny = parseElementWith "any" Any
-parseAttribute :: XML.Element -> Maybe Attribute
-parseAttribute = parseElementWith "attribute" Attribute
-parseAttributeGroup :: XML.Element -> Maybe AttributeGroup
-parseAttributeGroup = parseElementWith "attributeGroup" AttributeGroup
-parseInclude :: XML.Element -> Maybe Include
-parseInclude = parseElementWith "include" Include
-parseRedefine :: XML.Element -> Maybe Redefine
-parseRedefine = parseElementWith "redefine" Redefine
-parseOverride :: XML.Element -> Maybe Override
-parseOverride = parseElementWith "override" Override
-parseImport :: XML.Element -> Maybe Import
-parseImport = parseElementWith "import" Import
-parseSelector :: XML.Element -> Maybe Selector
-parseSelector = parseElementWith "selector" Selector
-parseField :: XML.Element -> Maybe Field
-parseField = parseElementWith "field" Field
-parseUnique :: XML.Element -> Maybe Unique
-parseUnique = parseElementWith "unique" Unique
-parseKey :: XML.Element -> Maybe Key
-parseKey = parseElementWith "key" Key
-parseKeyref :: XML.Element -> Maybe Keyref
-parseKeyref = parseElementWith "keyref" Keyref
-parseNotation :: XML.Element -> Maybe Notation
-parseNotation = parseElementWith "notation" Notation
-parseAppinfo :: XML.Element -> Maybe Appinfo
-parseAppinfo = parseElementWith "appinfo" Appinfo
-parseDocumentation :: XML.Element -> Maybe Documentation
-parseDocumentation = parseElementWith "documentation" Documentation
-parseAnnotation :: XML.Element -> Maybe Annotation
-parseAnnotation = parseElementWith "annotation" Annotation
-parseSimpleType :: XML.Element -> Maybe SimpleType
-parseSimpleType = parseElementWith "simpleType" SimpleType
-parseFacet :: XML.Element -> Maybe Facet
-parseFacet = parseElementWith "facet" Facet
-parseRestriction :: XML.Element -> Maybe Restriction
-parseRestriction = parseElementWith "restriction" Restriction
-parseList :: XML.Element -> Maybe List
-parseList = parseElementWith "list" List
-parseUnion :: XML.Element -> Maybe Union
-parseUnion = parseElementWith "union" Union
-parseMinExclusive :: XML.Element -> Maybe MinExclusive
-parseMinExclusive = parseElementWith "minExclusive" MinExclusive
-parseMinInclusive :: XML.Element -> Maybe MinInclusive
-parseMinInclusive = parseElementWith "minInclusive" MinInclusive
-parseMaxExclusive :: XML.Element -> Maybe MaxExclusive
-parseMaxExclusive = parseElementWith "maxExclusive" MaxExclusive
-parseMaxInclusive :: XML.Element -> Maybe MaxInclusive
-parseMaxInclusive = parseElementWith "maxInclusive" MaxInclusive
-parseTotalDigits :: XML.Element -> Maybe TotalDigits
-parseTotalDigits = parseElementWith "totalDigits" TotalDigits
-parseFractionDigits :: XML.Element -> Maybe FractionDigits
-parseFractionDigits = parseElementWith "fractionDigits" FractionDigits
-parseLength :: XML.Element -> Maybe Length
-parseLength = parseElementWith "length" Length
-parseMinLength :: XML.Element -> Maybe MinLength
-parseMinLength = parseElementWith "minLength" MinLength
-parseMaxLength :: XML.Element -> Maybe MaxLength
-parseMaxLength = parseElementWith "maxLength" MaxLength
-parseEnumeration :: XML.Element -> Maybe Enumeration
-parseEnumeration = parseElementWith "enumeration" Enumeration
-parseWhiteSpace :: XML.Element -> Maybe WhiteSpace
-parseWhiteSpace = parseElementWith "whiteSpace" WhiteSpace
-parsePattern :: XML.Element -> Maybe Pattern
-parsePattern = parseElementWith "pattern" Pattern
-parseAssertion :: XML.Element -> Maybe Assertion
-parseAssertion = parseElementWith "assertion" Assertion
-parseExplicitTimezone :: XML.Element -> Maybe ExplicitTimezone
-parseExplicitTimezone = parseElementWith "explicitTimezone" ExplicitTimezone
+parseSchema :: XML.Element -> Maybe XSD.Schema
+parseSchema el = if XML.nameLocalName (XML.elementName el) == "schema" then Just (XSD.Schema Nothing [] [] []) else Nothing
+parseAnyAttribute :: XML.Element -> Maybe XSD.AnyAttribute
+parseAnyAttribute el = if XML.nameLocalName (XML.elementName el) == "anyAttribute" then Just XSD.AnyAttribute else Nothing
+parseComplexContent :: XML.Element -> Maybe XSD.ComplexContent
+parseComplexContent el = if XML.nameLocalName (XML.elementName el) == "complexContent" then Just XSD.ComplexContent else Nothing
+parseOpenContent :: XML.Element -> Maybe XSD.OpenContent
+parseOpenContent el = if XML.nameLocalName (XML.elementName el) == "openContent" then Just XSD.OpenContent else Nothing
+parseDefaultOpenContent :: XML.Element -> Maybe XSD.DefaultOpenContent
+parseDefaultOpenContent el = if XML.nameLocalName (XML.elementName el) == "defaultOpenContent" then Just XSD.DefaultOpenContent else Nothing
+parseSimpleContent :: XML.Element -> Maybe XSD.SimpleContent
+parseSimpleContent el = if XML.nameLocalName (XML.elementName el) == "simpleContent" then Just XSD.SimpleContent else Nothing
+parseComplexType :: XML.Element -> Maybe XSD.ComplexType
+parseComplexType el = if XML.nameLocalName (XML.elementName el) == "complexType" then Just (XSD.ComplexType Nothing [] Nothing) else Nothing
+parseElement :: XML.Element -> Maybe XSD.Element
+parseElement el = if XML.nameLocalName (XML.elementName el) == "element" then Just (XSD.Element "" Nothing Nothing Nothing False False Nothing Nothing Nothing) else Nothing
+parseAll :: XML.Element -> Maybe XSD.All
+parseAll el = if XML.nameLocalName (XML.elementName el) == "all" then Just XSD.All else Nothing
+parseChoice :: XML.Element -> Maybe XSD.Choice
+parseChoice el = if XML.nameLocalName (XML.elementName el) == "choice" then Just XSD.Choice else Nothing
+parseSequence :: XML.Element -> Maybe XSD.Sequence
+parseSequence el = if XML.nameLocalName (XML.elementName el) == "sequence" then Just (XSD.Sequence []) else Nothing
+parseGroup :: XML.Element -> Maybe XSD.Group
+parseGroup el = if XML.nameLocalName (XML.elementName el) == "group" then Just XSD.Group else Nothing
+parseAny :: XML.Element -> Maybe XSD.Any
+parseAny el = if XML.nameLocalName (XML.elementName el) == "any" then Just XSD.Any else Nothing
+parseAttribute :: XML.Element -> Maybe XSD.Attribute
+parseAttribute el = if XML.nameLocalName (XML.elementName el) == "attribute" then Just (XSD.Attribute "" Nothing) else Nothing
+parseAttributeGroup :: XML.Element -> Maybe XSD.AttributeGroup
+parseAttributeGroup el = if XML.nameLocalName (XML.elementName el) == "attributeGroup" then Just XSD.AttributeGroup else Nothing
+parseInclude :: XML.Element -> Maybe XSD.Include
+parseInclude el = if XML.nameLocalName (XML.elementName el) == "include" then Just XSD.Include else Nothing
+parseRedefine :: XML.Element -> Maybe XSD.Redefine
+parseRedefine el = if XML.nameLocalName (XML.elementName el) == "redefine" then Just XSD.Redefine else Nothing
+parseOverride :: XML.Element -> Maybe XSD.Override
+parseOverride el = if XML.nameLocalName (XML.elementName el) == "override" then Just XSD.Override else Nothing
+parseImport :: XML.Element -> Maybe XSD.Import
+parseImport el = if XML.nameLocalName (XML.elementName el) == "import" then Just XSD.Import else Nothing
+parseSelector :: XML.Element -> Maybe XSD.Selector
+parseSelector el = if XML.nameLocalName (XML.elementName el) == "selector" then Just XSD.Selector else Nothing
+parseField :: XML.Element -> Maybe XSD.Field
+parseField el = if XML.nameLocalName (XML.elementName el) == "field" then Just XSD.Field else Nothing
+parseUnique :: XML.Element -> Maybe XSD.Unique
+parseUnique el = if XML.nameLocalName (XML.elementName el) == "unique" then Just XSD.Unique else Nothing
+parseKey :: XML.Element -> Maybe XSD.Key
+parseKey el = if XML.nameLocalName (XML.elementName el) == "key" then Just XSD.Key else Nothing
+parseKeyref :: XML.Element -> Maybe XSD.Keyref
+parseKeyref el = if XML.nameLocalName (XML.elementName el) == "keyref" then Just XSD.Keyref else Nothing
+parseNotation :: XML.Element -> Maybe XSD.Notation
+parseNotation el = if XML.nameLocalName (XML.elementName el) == "notation" then Just XSD.Notation else Nothing
+parseAppinfo :: XML.Element -> Maybe XSD.Appinfo
+parseAppinfo el = if XML.nameLocalName (XML.elementName el) == "appinfo" then Just XSD.Appinfo else Nothing
+parseDocumentation :: XML.Element -> Maybe XSD.Documentation
+parseDocumentation el = if XML.nameLocalName (XML.elementName el) == "documentation" then Just XSD.Documentation else Nothing
+parseAnnotation :: XML.Element -> Maybe XSD.Annotation
+parseAnnotation el = if XML.nameLocalName (XML.elementName el) == "annotation" then Just XSD.Annotation else Nothing
+parseSimpleType :: XML.Element -> Maybe XSD.SimpleType
+parseSimpleType el = if XML.nameLocalName (XML.elementName el) == "simpleType" then Just (XSD.SimpleType Nothing Nothing) else Nothing
+parseFacet :: XML.Element -> Maybe XSD.Facet
+parseFacet el = if XML.nameLocalName (XML.elementName el) == "facet" then Just (XSD.MinLength 0) else Nothing
+parseRestriction :: XML.Element -> Maybe XSD.Restriction
+parseRestriction el = if XML.nameLocalName (XML.elementName el) == "restriction" then Just (XSD.Restriction (Nothing, "") []) else Nothing
+parseList :: XML.Element -> Maybe XSD.List
+parseList el = if XML.nameLocalName (XML.elementName el) == "list" then Just XSD.List else Nothing
+parseUnion :: XML.Element -> Maybe XSD.Union
+parseUnion el = if XML.nameLocalName (XML.elementName el) == "union" then Just XSD.Union else Nothing
+parseMinExclusive :: XML.Element -> Maybe XSD.MinExclusive
+parseMinExclusive el = if XML.nameLocalName (XML.elementName el) == "minExclusive" then Just XSD.MinExclusive else Nothing
+parseMinInclusive :: XML.Element -> Maybe XSD.MinInclusive
+parseMinInclusive el = if XML.nameLocalName (XML.elementName el) == "minInclusive" then Just XSD.MinInclusive else Nothing
+parseMaxExclusive :: XML.Element -> Maybe XSD.MaxExclusive
+parseMaxExclusive el = if XML.nameLocalName (XML.elementName el) == "maxExclusive" then Just XSD.MaxExclusive else Nothing
+parseMaxInclusive :: XML.Element -> Maybe XSD.MaxInclusive
+parseMaxInclusive el = if XML.nameLocalName (XML.elementName el) == "maxInclusive" then Just XSD.MaxInclusive else Nothing
+parseTotalDigits :: XML.Element -> Maybe XSD.TotalDigits
+parseTotalDigits el = if XML.nameLocalName (XML.elementName el) == "totalDigits" then Just XSD.TotalDigits else Nothing
+parseFractionDigits :: XML.Element -> Maybe XSD.FractionDigits
+parseFractionDigits el = if XML.nameLocalName (XML.elementName el) == "fractionDigits" then Just XSD.FractionDigits else Nothing
+parseLength :: XML.Element -> Maybe XSD.Length
+parseLength el = if XML.nameLocalName (XML.elementName el) == "length" then Just XSD.Length else Nothing
+parseMinLength :: XML.Element -> Maybe XSD.Facet
+parseMinLength el = if XML.nameLocalName (XML.elementName el) == "minLength" then Just (XSD.MinLength (read (T.unpack (nodeContentToText el)))) else Nothing
+parseMaxLength :: XML.Element -> Maybe XSD.Facet
+parseMaxLength el = if XML.nameLocalName (XML.elementName el) == "maxLength" then Just (XSD.MaxLength (read (T.unpack (nodeContentToText el)))) else Nothing
+parseEnumeration :: XML.Element -> Maybe XSD.Facet
+parseEnumeration el = if XML.nameLocalName (XML.elementName el) == "enumeration" then Just (XSD.Enumeration [nodeContentToText el]) else Nothing
+parseWhiteSpace :: XML.Element -> Maybe XSD.WhiteSpace
+parseWhiteSpace el = if XML.nameLocalName (XML.elementName el) == "whiteSpace" then Just XSD.WhiteSpace else Nothing
+parsePattern :: XML.Element -> Maybe XSD.Facet
+parsePattern el = if XML.nameLocalName (XML.elementName el) == "pattern" then Just (XSD.Pattern (nodeContentToText el)) else Nothing
+parseAssertion :: XML.Element -> Maybe XSD.Assertion
+parseAssertion el = if XML.nameLocalName (XML.elementName el) == "assertion" then Just XSD.Assertion else Nothing
+parseExplicitTimezone :: XML.Element -> Maybe XSD.ExplicitTimezone
+parseExplicitTimezone el = if XML.nameLocalName (XML.elementName el) == "explicitTimezone" then Just XSD.ExplicitTimezone else Nothing
 
 -- Element renderers
 renderSchema :: T.Text -> XML.Element

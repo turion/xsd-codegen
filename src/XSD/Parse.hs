@@ -9,7 +9,7 @@ module XSD.Parse
   ( parseSchema
   ) where
 
-import XSD.Types
+import qualified XSD.Types as XSD
 import Text.XML.Cursor (Cursor, fromDocument, attribute, element, laxElement, ($/), anyElement, node)
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -22,76 +22,81 @@ import Text.XML.Cursor
 -- We parse from Text rather than bytes; xml-conduit provides parseText.
 -- | Parse a schema document from 'Text'.
 -- Returns either an error string or a 'Schema' value.
-parseSchema :: Text -> Either String Schema
+parseSchema :: Text -> Either String XSD.Schema
 parseSchema txt = case XML.parseText XML.def (TL.fromStrict txt) of
   Left e -> Left (show e)
   Right doc -> Right (cursorToSchema (fromDocument doc))
 
 -- | Build schema from root cursor.
-cursorToSchema :: Cursor -> Schema
+cursorToSchema :: Cursor -> XSD.Schema
 cursorToSchema cur =
   let attrs = attribute "targetNamespace" cur
       tns = listToMaybe attrs
       elems = concatMap cursorToElement (cur $/ elementAny "element")
       simples = concatMap cursorToSimpleType (cur $/ elementAny "simpleType")
       complexes = concatMap cursorToComplexType (cur $/ elementAny "complexType")
-  in Schema tns elems simples complexes
+  in XSD.Schema tns elems simples complexes
 
 -- | Utility to match any namespace for a given local name.
 elementAny :: Text -> Axis
 elementAny n = laxElement n
 
-cursorToElement :: Cursor -> [Element]
+cursorToElement :: Cursor -> [XSD.Element]
 cursorToElement c =
   let nameAttr = head (attribute "name" c)
       typeAttr = listToMaybe (attribute "type" c) >>= parseQName
-      simpleChild = fmap parseSimpleType (listToMaybe (c $/ elementAny "simpleType"))
-      complexChild = fmap parseComplexType (listToMaybe (c $/ elementAny "complexType"))
-  in [ Element nameAttr typeAttr complexChild simpleChild ]
+  in [ XSD.Element { XSD.elementName = nameAttr, XSD.elementType = typeAttr, XSD.elementMinOccurs = Nothing, XSD.elementMaxOccurs = Nothing, XSD.elementNillable = False, XSD.elementAbstract = False, XSD.elementSubstitutionGroup = Nothing, XSD.elementDefault = Nothing, XSD.elementFixed = Nothing } ]
 
-cursorToSimpleType :: Cursor -> [SimpleType]
+cursorToAttribute :: Cursor -> [XSD.Attribute]
+cursorToAttribute c =
+  let nameAttr = head (attribute "name" c)
+      typeAttr = listToMaybe (attribute "type" c) >>= parseQName
+  in [ XSD.Attribute { XSD.attributeName = nameAttr, XSD.attributeType = typeAttr } ]
+
+cursorToSimpleType :: Cursor -> [XSD.SimpleType]
 cursorToSimpleType c = [parseSimpleType c]
 
-parseSimpleType :: Cursor -> SimpleType
+parseSimpleType :: Cursor -> XSD.SimpleType
 parseSimpleType c =
   let nameAttr = listToMaybe (attribute "name" c)
       restr = listToMaybe (c $/ elementAny "restriction") >>= parseRestriction
-  in SimpleType nameAttr restr
+  in XSD.SimpleType nameAttr restr
 
-parseRestriction :: Cursor -> Maybe Restriction
+parseRestriction :: Cursor -> Maybe XSD.Restriction
 parseRestriction c = do
   base <- listToMaybe (attribute "base" c) >>= parseQName
   let facets = concatMap parseFacet (c $/ anyElement)
-  return (Restriction base facets)
+  return (XSD.Restriction base facets)
 
-parseFacet :: Cursor -> [Facet]
+parseFacet :: Cursor -> [XSD.Facet]
 parseFacet c = case node c of
   XML.NodeElement e ->
     let val = listToMaybe (attribute "value" c)
     in case XML.nameLocalName (XML.elementName e) of
       "minLength" ->
-        maybe [] (\t -> [MinLength (read (T.unpack t))]) val
+        maybe [] (\t -> [XSD.MinLength (read (T.unpack t))]) val
       "maxLength" ->
-        maybe [] (\t -> [MaxLength (read (T.unpack t))]) val
+        maybe [] (\t -> [XSD.MaxLength (read (T.unpack t))]) val
       "pattern" ->
-        maybe [] (\t -> [Pattern t]) val
+        maybe [] (\t -> [XSD.Pattern t]) val
       "enumeration" ->
-        maybe [] (\t -> [Enumeration [t]]) val
+        maybe [] (\t -> [XSD.Enumeration [t]]) val
       _ -> []
   _ -> []
 
-cursorToComplexType :: Cursor -> [ComplexType]
+cursorToComplexType :: Cursor -> [XSD.ComplexType]
 cursorToComplexType c = [parseComplexType c]
 
-parseComplexType :: Cursor -> ComplexType
+parseComplexType :: Cursor -> XSD.ComplexType
 parseComplexType c =
   let nameAttr = listToMaybe (attribute "name" c)
-      elems = concatMap cursorToElement (c $/ elementAny "element")
-  in ComplexType nameAttr elems
+      attrs = []  -- TODO: parse attributes
+      seqVal = Nothing  -- TODO: parse sequence
+  in XSD.ComplexType nameAttr attrs seqVal
 
 -- | Parse a qualified name in the form "prefix:local" or "local"
 -- We ignore namespace resolution for simplicity.
-parseQName :: Text -> Maybe TypeName
+parseQName :: Text -> Maybe XSD.TypeName
 parseQName txt =
   let parts = T.splitOn ":" txt
   in case parts of

@@ -16,9 +16,7 @@ import Language.Haskell.TH.Syntax as TH
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.XML.Types as XML
-import Data.Char (toUpper, toLower)
-import Data.List (intercalate)
-import Data.Maybe (fromMaybe)
+import Data.Char (toUpper)
 
 -- | Generate declarations from a schema.
 genFromSchema :: Schema -> Q [Dec]
@@ -94,9 +92,95 @@ generateHaskellCode schema = T.pack $ unlines $ [
   "import qualified Data.Text as T",
   "import qualified Data.XML.Types as XML",
   "import Data.Time (Day, UTCTime)",
+  "import qualified XSD.Types as XSD",
   "",
-  "-- Generated types"
-  ] ++ concatMap generateDataType (XSD.schemaComplexTypes schema) ++ [
+  "-- Generated types",
+  "-- Qualified name (namespace URI, local name)",
+  "type QName = (Maybe T.Text, T.Text)",
+  "",
+  "-- A name referring to a type, possibly qualified.",
+  "type TypeName = QName",
+  "",
+  "-- Basic XML Schema built-in datatypes as Haskell synonyms.",
+  "type XsdString = T.Text",
+  "type XsdInt = Integer",
+  "type XsdBool = Bool",
+  "type XsdDate = Day",
+  "type XsdDateTime = UTCTime",
+  "",
+  "-- Facets on simple type restrictions.",
+  "data Facet",
+  "  = MinLength Int",
+  "  | MaxLength Int",
+  "  | Pattern T.Text",
+  "  | Enumeration [T.Text]",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Restriction base and its facets.",
+  "data Restriction = Restriction",
+  "  { restrictionBase :: TypeName",
+  "  , restrictionFacets :: [Facet]",
+  "  }",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Attribute declaration.",
+  "data Attribute = Attribute",
+  "  { attributeName :: T.Text",
+  "  , attributeType :: Maybe TypeName",
+  "  }",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Element reference in sequences.",
+  "data ElementRef = ElementRef",
+  "  { elementRefName :: T.Text",
+  "  , elementRefMinOccurs :: Maybe Int",
+  "  , elementRefMaxOccurs :: Maybe Int",
+  "  }",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Sequence of elements.",
+  "data Sequence = Sequence",
+  "  { sequenceElements :: [ElementRef]",
+  "  }",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Simple type definition.",
+  "data SimpleType = SimpleType",
+  "  { simpleTypeName :: Maybe T.Text",
+  "  , simpleTypeRestriction :: Maybe Restriction",
+  "  }",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Complex type content model.",
+  "data ComplexType = ComplexType",
+  "  { complexTypeName :: Maybe T.Text",
+  "  , complexTypeAttributes :: [Attribute]",
+  "  , complexTypeSequence :: Maybe Sequence",
+  "  }",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Element declaration.",
+  "data Element = Element",
+  "  { elementName :: T.Text",
+  "  , elementType :: Maybe TypeName",
+  "  , elementMinOccurs :: Maybe Int",
+  "  , elementMaxOccurs :: Maybe Int",
+  "  , elementNillable :: Bool",
+  "  , elementAbstract :: Bool",
+  "  , elementSubstitutionGroup :: Maybe T.Text",
+  "  , elementDefault :: Maybe T.Text",
+  "  , elementFixed :: Maybe T.Text",
+  "  }",
+  "  deriving (Eq, Show)",
+  "",
+  "-- Top-level schema container.",
+  "data Schema = Schema",
+  "  { schemaTargetNamespace :: Maybe T.Text",
+  "  , schemaElements :: [Element]",
+  "  , schemaSimpleTypes :: [SimpleType]",
+  "  , schemaComplexTypes :: [ComplexType]",
+  "  }",
+  "  deriving (Eq, Show)",
   "",
   "-- Utility functions",
   "isElement :: T.Text -> XML.Element -> Bool",
@@ -118,13 +202,6 @@ generateHaskellCode schema = T.pack $ unlines $ [
   ] ++ concatMap genRenderer (XSD.schemaElements schema) ++ [
   ""
   ]
-
-genElementType :: XSD.Element -> [String]
-genElementType el = [
-  "data " ++ name ++ " = " ++ name ++ " { " ++ fieldName ++ " :: T.Text }"
-  ]
-  where name = T.unpack (capitalize (XSD.elementName el))
-        fieldName = let n = name in (toLower (head n) : tail n) ++ "Content"
 
 genParser :: XSD.Element -> [String]
 genParser el = [
