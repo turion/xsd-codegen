@@ -1,0 +1,2 @@
+Child element 1: expected <gears> but got <weight>
+Child element 2: expected <weight> but got <gears>

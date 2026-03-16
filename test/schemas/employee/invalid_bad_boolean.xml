@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<employee xmlns="http://example.com/employee"><firstName>Jane</firstName><lastName>Smith</lastName><age>30</age><active>yes</active></employee>

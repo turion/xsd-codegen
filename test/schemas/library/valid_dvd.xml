@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dvd xmlns="http://example.com/library">
+  <title>Inception</title>
+  <director>Christopher Nolan</director>
+  <duration>148</duration>
+  <rating>8.8</rating>
+</dvd>

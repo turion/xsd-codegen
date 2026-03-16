@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://example.com/weather"
+           elementFormDefault="qualified">
+  <xs:element name="weather">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="city" type="xs:string"/>
+        <xs:element name="temperature" type="xs:float"/>
+        <xs:element name="humidity" type="xs:double"/>
+        <xs:element name="raining" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

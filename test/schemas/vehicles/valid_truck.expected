@@ -1,0 +1,1 @@
+Truck {truckMake = "Volvo", truckModel = "FH16", truckYear = 2023, truckPayload = 25000.0, truckAxles = 3}

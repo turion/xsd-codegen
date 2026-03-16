@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoice xmlns="http://example.com/invoice"><invoiceNumber>INV-001</invoiceNumber><lineItems>3</lineItems><total>150.75</total></invoice>

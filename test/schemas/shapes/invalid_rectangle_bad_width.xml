@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rectangle xmlns="http://example.com/shapes">
+  <width>not-a-number</width>
+  <height>20.0</height>
+  <color>blue</color>
+</rectangle>

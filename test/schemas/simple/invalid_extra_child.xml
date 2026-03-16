@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<person xmlns="http://example.com/simple">
+  <name>John Doe</name>
+  <age>42</age>
+  <email>john@example.com</email>
+</person>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://example.com/sensor"
+           elementFormDefault="qualified">
+  <xs:element name="sensor">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="sensorName" type="xs:string"/>
+        <xs:element name="reading" type="xs:int"/>
+        <xs:element name="calibration" type="xs:float"/>
+        <xs:element name="operational" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

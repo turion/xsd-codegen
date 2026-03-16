@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bicycle xmlns="http://example.com/vehicles">
+  <brand>Trek</brand>
+  <weight>12.5</weight>
+  <gears>21</gears>
+</bicycle>

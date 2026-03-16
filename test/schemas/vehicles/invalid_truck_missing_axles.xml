@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<truck xmlns="http://example.com/vehicles">
+  <make>Volvo</make>
+  <model>FH16</model>
+  <year>2023</year>
+  <payload>25000.0</payload>
+</truck>

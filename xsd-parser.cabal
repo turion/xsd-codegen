@@ -1,4 +1,4 @@
-cabal-version:      3.16
+cabal-version:      3.8
 -- The cabal-version field refers to the version of the .cabal specification,
 -- and can be different from the cabal-install (the tool) version and the
 -- Cabal (the library) version you are using. As such, the Cabal (the library)
@@ -58,11 +58,12 @@ library
     import:           warnings
 
     -- Modules exported by the library.
-    exposed-modules:  MyLib
-                     , XSD.Types
+    exposed-modules:   XSD.Types
                      , XSD.Parse
                      , XSD.Generate
+                     , XSD.Helpers
                      , XSD.GeneratedSchema
+                     , XSD.Testing
 
     -- Modules included in this library but not exported.
     -- other-modules:
@@ -78,6 +79,8 @@ library
                     , containers
                     , time
                     , template-haskell
+                    , directory
+                    , filepath
 
     -- Directories containing source files.
     hs-source-dirs:   src
@@ -93,6 +96,34 @@ executable xsd-to-hs
                     , xsd-parser
                     , optparse-applicative
                     , text
+                    , template-haskell
+    default-language: Haskell2010
+
+executable xsd-golden
+    main-is:          GenGolden.hs
+    hs-source-dirs:   app, test
+    other-modules:    Generated.Address
+                    , Generated.Book
+                    , Generated.Config
+                    , Generated.Coordinates
+                    , Generated.Employee
+                    , Generated.Invoice
+                    , Generated.Library
+                    , Generated.Measurement
+                    , Generated.Messages
+                    , Generated.Product
+                    , Generated.Sensor
+                    , Generated.Shapes
+                    , Generated.Simple
+                    , Generated.Student
+                    , Generated.Vehicles
+                    , Generated.Weather
+    build-depends:    base ^>=4.18.3.0
+                    , xsd-parser
+                    , text
+                    , xml-types
+                    , xml-conduit
+                    , filepath
     default-language: Haskell2010
 
 test-suite xsd-parser-test
@@ -100,9 +131,34 @@ test-suite xsd-parser-test
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
     main-is:          Spec.hs
+    other-modules:    Generated.Address
+                    , Generated.Book
+                    , Generated.Config
+                    , Generated.Coordinates
+                    , Generated.Employee
+                    , Generated.Invoice
+                    , Generated.Library
+                    , Generated.Measurement
+                    , Generated.Messages
+                    , Generated.Product
+                    , Generated.Sensor
+                    , Generated.Shapes
+                    , Generated.Simple
+                    , Generated.Student
+                    , Generated.Vehicles
+                    , Generated.Weather
+                    , PropertyTest
     build-depends:    base ^>=4.18.3.0
                     , xsd-parser
-                    , hspec
+                    , tasty
+                    , tasty-hunit
+                    , falsify
                     , text
                     , xml-conduit
+                    , xml-types
+                    , template-haskell
+                    , process
+                    , temporary
+                    , directory
+                    , filepath
     default-language: Haskell2010

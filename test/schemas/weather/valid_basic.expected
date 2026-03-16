@@ -1,0 +1,1 @@
+Weather {weatherCity = "London", weatherTemperature = 15.5, weatherHumidity = 0.82, weatherRaining = True}

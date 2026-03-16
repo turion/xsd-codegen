@@ -1,0 +1,2 @@
+Child element 1: expected <debugMode> but got <version>
+Child element 2: expected <version> but got <debugMode>

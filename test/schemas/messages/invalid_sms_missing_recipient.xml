@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sms xmlns="http://example.com/messages">
+  <sender>+1234567890</sender>
+  <text>Hello</text>
+</sms>

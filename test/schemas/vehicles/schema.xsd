@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://example.com/vehicles"
+           elementFormDefault="qualified">
+  <xs:element name="car">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="make" type="xs:string"/>
+        <xs:element name="model" type="xs:string"/>
+        <xs:element name="year" type="xs:int"/>
+        <xs:element name="horsepower" type="xs:int"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="bicycle">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="brand" type="xs:string"/>
+        <xs:element name="gears" type="xs:int"/>
+        <xs:element name="weight" type="xs:double"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="truck">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="make" type="xs:string"/>
+        <xs:element name="model" type="xs:string"/>
+        <xs:element name="year" type="xs:int"/>
+        <xs:element name="payload" type="xs:double"/>
+        <xs:element name="axles" type="xs:int"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

@@ -1,0 +1,1 @@
+Sensor {sensorSensorName = "TempSensor1", sensorReading = 42, sensorCalibration = 1.05, sensorOperational = True}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<triangle xmlns="http://example.com/shapes">
+  <base>8.5</base>
+  <height>12.3</height>
+  <color>green</color>
+</triangle>

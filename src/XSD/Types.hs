@@ -1,5 +1,3 @@
-{-# LANGUAGE OverloadedStrings #-}
-
 -- | Basic types representing XML Schema (XSD) constructs.
 module XSD.Types
   ( Schema(..)
@@ -104,8 +102,8 @@ data ElementRef = ElementRef
   deriving (Eq, Show)
 
 -- | Sequence of elements.
-data Sequence = Sequence
-  { sequenceElements :: [ElementRef]
+newtype Sequence = Sequence
+  { sequenceElements :: [Element]
   }
   deriving (Eq, Show)
 
@@ -128,6 +126,7 @@ data ComplexType = ComplexType
 data Element = Element
   { elementName :: Text
   , elementType :: Maybe TypeName
+  , elementComplexType :: Maybe ComplexType
   , elementMinOccurs :: Maybe Int
   , elementMaxOccurs :: Maybe Int
   , elementNillable :: Bool

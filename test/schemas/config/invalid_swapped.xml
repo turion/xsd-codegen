@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config xmlns="http://example.com/config"><appName>MyApp</appName><version>1.0.0</version><debugMode>false</debugMode><timeout>30.0</timeout></config>

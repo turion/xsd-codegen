@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<book xmlns="http://example.com/library">
+  <title>The Art of Computer Programming</title>
+  <author>Donald Knuth</author>
+  <isbn>978-0201896831</isbn>
+  <pages>672</pages>
+</book>

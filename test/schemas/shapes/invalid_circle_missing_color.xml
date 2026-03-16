@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<circle xmlns="http://example.com/shapes">
+  <radius>5.0</radius>
+</circle>

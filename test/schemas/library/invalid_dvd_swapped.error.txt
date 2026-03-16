@@ -1,0 +1,2 @@
+Child element 1: expected <director> but got <duration>
+Child element 2: expected <duration> but got <director>

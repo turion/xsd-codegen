@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<product xmlns="http://example.com/product"><name>Widget</name><quantity>100</quantity><weight>2.5</weight><inStock>true</inStock></product>

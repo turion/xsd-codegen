@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<measurement xmlns="http://example.com/measurement"><sensorId>S1</sensorId><byteVal>42</byteVal><shortVal>1000</shortVal><intVal>100000</intVal><longVal>9999999999</longVal></measurement>

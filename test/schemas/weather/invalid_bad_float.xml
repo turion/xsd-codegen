@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<weather xmlns="http://example.com/weather"><city>London</city><temperature>warm</temperature><humidity>0.82</humidity><raining>true</raining></weather>

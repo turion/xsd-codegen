@@ -1,0 +1,1 @@
+Config {configAppName = "MyApp", configDebugMode = False, configVersion = "1.0.0", configTimeout = 30.0}

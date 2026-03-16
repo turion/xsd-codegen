@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sensor xmlns="http://example.com/sensor"><sensorName>TempSensor1</sensorName><reading>42</reading><calibration>1.05</calibration><operational>true</operational></sensor>

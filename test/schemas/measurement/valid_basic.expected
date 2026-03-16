@@ -1,0 +1,1 @@
+Measurement {measurementSensorId = "S1", measurementByteVal = 42, measurementShortVal = 1000, measurementIntVal = 100000, measurementLongVal = 9999999999}

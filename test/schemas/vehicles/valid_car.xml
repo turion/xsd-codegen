@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<car xmlns="http://example.com/vehicles">
+  <make>Toyota</make>
+  <model>Corolla</model>
+  <year>2024</year>
+  <horsepower>169</horsepower>
+</car>

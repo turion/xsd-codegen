@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://example.com/shapes"
+           elementFormDefault="qualified">
+  <xs:element name="circle">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="radius" type="xs:double"/>
+        <xs:element name="color" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="rectangle">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="width" type="xs:double"/>
+        <xs:element name="height" type="xs:double"/>
+        <xs:element name="color" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="triangle">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="base" type="xs:double"/>
+        <xs:element name="height" type="xs:double"/>
+        <xs:element name="color" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

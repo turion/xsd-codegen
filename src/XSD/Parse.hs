@@ -1,5 +1,4 @@
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE LambdaCase #-}
 
 -- | Very small XSD parser using xml-conduit.  This only handles a
 -- minimal subset: schema with elements, simple and complex types
@@ -10,7 +9,6 @@ module XSD.Parse
   ) where
 
 import qualified XSD.Types as XSD
-import Text.XML.Cursor (Cursor, fromDocument, attribute, element, laxElement, ($/), anyElement, node)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as TL
@@ -39,19 +37,14 @@ cursorToSchema cur =
 
 -- | Utility to match any namespace for a given local name.
 elementAny :: Text -> Axis
-elementAny n = laxElement n
+elementAny = laxElement
 
 cursorToElement :: Cursor -> [XSD.Element]
 cursorToElement c =
   let nameAttr = head (attribute "name" c)
       typeAttr = listToMaybe (attribute "type" c) >>= parseQName
-  in [ XSD.Element { XSD.elementName = nameAttr, XSD.elementType = typeAttr, XSD.elementMinOccurs = Nothing, XSD.elementMaxOccurs = Nothing, XSD.elementNillable = False, XSD.elementAbstract = False, XSD.elementSubstitutionGroup = Nothing, XSD.elementDefault = Nothing, XSD.elementFixed = Nothing } ]
-
-cursorToAttribute :: Cursor -> [XSD.Attribute]
-cursorToAttribute c =
-  let nameAttr = head (attribute "name" c)
-      typeAttr = listToMaybe (attribute "type" c) >>= parseQName
-  in [ XSD.Attribute { XSD.attributeName = nameAttr, XSD.attributeType = typeAttr } ]
+      inlineCT = listToMaybe (c $/ elementAny "complexType") >>= Just . parseComplexType
+  in [ XSD.Element { XSD.elementName = nameAttr, XSD.elementType = typeAttr, XSD.elementComplexType = inlineCT, XSD.elementMinOccurs = Nothing, XSD.elementMaxOccurs = Nothing, XSD.elementNillable = False, XSD.elementAbstract = False, XSD.elementSubstitutionGroup = Nothing, XSD.elementDefault = Nothing, XSD.elementFixed = Nothing } ]
 
 cursorToSimpleType :: Cursor -> [XSD.SimpleType]
 cursorToSimpleType c = [parseSimpleType c]
@@ -91,8 +84,20 @@ parseComplexType :: Cursor -> XSD.ComplexType
 parseComplexType c =
   let nameAttr = listToMaybe (attribute "name" c)
       attrs = []  -- TODO: parse attributes
-      seqVal = Nothing  -- TODO: parse sequence
+      seqVal = listToMaybe (c $/ elementAny "sequence") >>= Just . parseSequence
   in XSD.ComplexType nameAttr attrs seqVal
+
+parseSequence :: Cursor -> XSD.Sequence
+parseSequence c =
+  let children = concatMap cursorToSeqElement (c $/ elementAny "element")
+  in XSD.Sequence children
+
+cursorToSeqElement :: Cursor -> [XSD.Element]
+cursorToSeqElement c =
+  let nameAttr = head (attribute "name" c)
+      typeAttr = listToMaybe (attribute "type" c) >>= parseQName
+      inlineCT = listToMaybe (c $/ elementAny "complexType") >>= Just . parseComplexType
+  in [ XSD.Element { XSD.elementName = nameAttr, XSD.elementType = typeAttr, XSD.elementComplexType = inlineCT, XSD.elementMinOccurs = Nothing, XSD.elementMaxOccurs = Nothing, XSD.elementNillable = False, XSD.elementAbstract = False, XSD.elementSubstitutionGroup = Nothing, XSD.elementDefault = Nothing, XSD.elementFixed = Nothing } ]
 
 -- | Parse a qualified name in the form "prefix:local" or "local"
 -- We ignore namespace resolution for simplicity.

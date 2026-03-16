@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dvd xmlns="http://example.com/library">
+  <title>Test Movie</title>
+  <duration>120</duration>
+  <director>Test Director</director>
+  <rating>7.0</rating>
+</dvd>

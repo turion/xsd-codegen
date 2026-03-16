@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<email xmlns="http://example.com/messages">
+  <to>bob@example.com</to>
+  <from>alice@example.com</from>
+  <subject>Hello</subject>
+  <body>World</body>
+</email>

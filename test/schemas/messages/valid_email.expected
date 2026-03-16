@@ -1,0 +1,1 @@
+Email {emailFrom = "alice@example.com", emailTo = "bob@example.com", emailSubject = "Meeting tomorrow", emailBody = "Hi Bob, can we meet at 10am?"}

@@ -1,0 +1,1 @@
+Student {studentName = "Alice", studentStudentId = 12345, studentGpa = 3.8, studentEnrolled = True}

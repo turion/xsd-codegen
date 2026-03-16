@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<student xmlns="http://example.com/student"><name>Alice</name><studentId>ABC</studentId><gpa>3.8</gpa><enrolled>true</enrolled></student>

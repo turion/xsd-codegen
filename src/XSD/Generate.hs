@@ -1,4 +1,3 @@
-{-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Template Haskell generator for creating Haskell types and
@@ -15,204 +14,372 @@ import Language.Haskell.TH.Syntax as TH
 
 import Data.Text (Text)
 import qualified Data.Text as T
-import Data.XML.Types as XML
 import Data.Char (toUpper)
 
 -- | Generate declarations from a schema.
+-- For every element, generates a data type, parser, renderer,
+-- and an 'XSDParseable' instance.
+-- When the schema has more than one root element, also generates
+-- a sum type covering all roots with a monomorphic parser\/renderer.
 genFromSchema :: Schema -> Q [Dec]
-genFromSchema schema = fmap concat $ mapM genElement (schemaElements schema)
+genFromSchema schema = do
+  perElement <- concat <$> mapM genElement (schemaElements schema)
+  sumDecs <- if length (schemaElements schema) > 1
+             then genSumType schema
+             else pure []
+  pure (perElement ++ sumDecs)
 
 -- | Generate declarations for a single element.
+-- If the element has an inline complexType with a sequence, generate a
+-- record with one field per child element.  Otherwise fall back to a
+-- simple newtype wrapper around T.Text.
 genElement :: XSD.Element -> Q [Dec]
-genElement el = do
-  let baseName = mkName (toHsName (XSD.elementName el))
-      typeName = baseName
-      parserName = mkName $ "parse" ++ nameBase baseName
+genElement el = case XSD.elementComplexType el of
+  Just ct | Just sq <- XSD.complexTypeSequence ct ->
+    genComplexElement el (XSD.sequenceElements sq)
+  _ -> genSimpleElement el
+
+-- | Generate for an element with simple text content (no complex type).
+genSimpleElement :: XSD.Element -> Q [Dec]
+genSimpleElement el = do
+  let baseName     = mkName (toHsName (XSD.elementName el))
+      typeName     = baseName
+      parserName   = mkName $ "parse" ++ nameBase baseName
       rendererName = mkName $ "render" ++ nameBase baseName
-      fieldName = mkName "_content"
-      fieldType = ConT ''Text
-      -- data type with single text field
+      fieldName    = mkName "_content"
+      fieldType    = ConT (mkName "T.Text")
+      xmlElement   = ConT (mkName "Data.XML.Types.Element")
+      validTy      = ConT (mkName "XSD.Helpers.Validation")
+      dataDec = NewtypeD [] typeName [] Nothing
+                (RecC typeName [(fieldName, Bang NoSourceUnpackedness NoSourceStrictness, fieldType)])
+                [DerivClause Nothing [ConT (mkName "Show"), ConT (mkName "Eq")]]
+      parseSig = SigD parserName (ArrowT `AppT` xmlElement `AppT` (validTy `AppT` ConT typeName))
+      parseFun = FunD parserName [Clause [VarP (mkName "el")] (NormalB (parseSimpleBody el typeName)) []]
+      renderSig = SigD rendererName (ArrowT `AppT` ConT typeName `AppT` xmlElement)
+      renderFun = FunD rendererName [Clause [ConP typeName [] [VarP (mkName "c")]] (NormalB (renderSimpleBody el)) []]
+      inst = mkXsdParseableInstance typeName parserName rendererName
+  pure [dataDec, parseSig, parseFun, renderSig, renderFun, inst]
+
+-- | Generate for an element whose inline complexType has a sequence of children.
+genComplexElement :: XSD.Element -> [XSD.Element] -> Q [Dec]
+genComplexElement el children = do
+  let baseName     = mkName (toHsName (XSD.elementName el))
+      typeName     = baseName
+      parserName   = mkName $ "parse" ++ nameBase baseName
+      rendererName = mkName $ "render" ++ nameBase baseName
+      xmlElement   = ConT (mkName "Data.XML.Types.Element")
+      validTy      = ConT (mkName "XSD.Helpers.Validation")
+
+      -- Build record fields: one per child
+      mkRecField child =
+        let fldName = mkName $ toFieldName (XSD.elementName el) (XSD.elementName child)
+            fldType = xsdTypeToHaskell (XSD.elementType child)
+        in (fldName, Bang NoSourceUnpackedness NoSourceStrictness, fldType)
+
+      recFields = map mkRecField children
+
       dataDec = DataD [] typeName [] Nothing
-                [RecC typeName [(fieldName, Bang NoSourceUnpackedness NoSourceStrictness, fieldType)]]
-                [DerivClause Nothing [ConT ''Show, ConT ''Eq]]
-      parseFun = FunD parserName [Clause [VarP (mkName "el")] (NormalB (parseBody el typeName)) []]
-      renderFun = FunD rendererName [Clause [VarP (mkName "v")] (NormalB (renderBody el)) []]
-  pure [dataDec, parseFun, renderFun]
+                [RecC typeName recFields]
+                [DerivClause Nothing [ConT (mkName "Show"), ConT (mkName "Eq")]]
 
--- | Build parse body expression assuming Text content.
-parseBody :: XSD.Element -> TH.Name -> Exp
-parseBody el typeName =
-  let elNameTxt = XSD.elementName el
-      elVar = mkName "el"
-      cond = InfixE
-               (Just (AppE (VarE 'XML.nameLocalName) (AppE (VarE 'XML.elementName) (VarE elVar))))
-               (VarE '(==))
-               (Just (LitE (StringL (T.unpack elNameTxt))))
-      bodyVal = AppE (ConE typeName) (AppE (VarE 'nodeContentToText) (VarE elVar))
-  in CondE cond (AppE (ConE 'Just) bodyVal) (ConE 'Nothing)
+      parseSig = SigD parserName (ArrowT `AppT` xmlElement `AppT` (validTy `AppT` ConT typeName))
+      parseFun = FunD parserName [Clause [VarP (mkName "el")] (NormalB (parseComplexBody el children typeName)) []]
 
--- | Build render body expression.
-renderBody :: XSD.Element -> Exp
-renderBody el =
-  let elNameTxt = XSD.elementName el
-      v = VarE (mkName "v")
-      fieldAccess = AppE (VarE (mkName "_content")) v
-      nameExp = AppE (AppE (AppE (ConE 'XML.Name)
-                                (LitE (StringL (T.unpack elNameTxt))))
-                       (ConE 'Nothing))
-                       (ConE 'Nothing)
-  in RecConE 'XML.Element
-       [ (mkName "elementName", nameExp)
-       , (mkName "elementAttributes", ListE [])
-       , (mkName "elementNodes", ListE [AppE (ConE 'NodeContent) fieldAccess])
-       ]
+      renderSig = SigD rendererName (ArrowT `AppT` ConT typeName `AppT` xmlElement)
+      renderVarName = if null children then mkName "_v" else mkName "v"
+      renderFun = FunD rendererName [Clause [VarP renderVarName] (NormalB (renderComplexBody el children)) []]
 
--- | Convert a local name into a valid Haskell identifier.
--- Replace hyphens with underscores etc.
+      inst = mkXsdParseableInstance typeName parserName rendererName
+
+  pure [dataDec, parseSig, parseFun, renderSig, renderFun, inst]
+
+-- | Generate an @instance XSDParseable T where ...@ declaration.
+mkXsdParseableInstance :: TH.Name -> TH.Name -> TH.Name -> Dec
+mkXsdParseableInstance typeName parserName rendererName =
+  InstanceD Nothing []
+    (AppT (ConT (mkName "XSD.Helpers.XSDParseable")) (ConT typeName))
+    [ FunD (mkName "parseXML")  [Clause [] (NormalB (VarE parserName)) []]
+    , FunD (mkName "renderXML") [Clause [] (NormalB (VarE rendererName)) []]
+    ]
+
+-- =========================================================
+--  Sum type generation for multi-root schemas
+-- =========================================================
+
+-- | Generate a sum type, parser, renderer, and XSDParseable instance
+-- for a schema with multiple root elements.
+genSumType :: Schema -> Q [Dec]
+genSumType schema = do
+  let elements  = schemaElements schema
+      sumTyName = mkName "Root"
+      xmlElement = ConT (mkName "Data.XML.Types.Element")
+      validTy    = ConT (mkName "XSD.Helpers.Validation")
+
+      -- One constructor per root element: RootCircle Circle | RootRectangle Rectangle
+      mkCon el =
+        let hsName = toHsName (XSD.elementName el)
+            conName = mkName $ "Root" ++ hsName
+        in NormalC conName [(Bang NoSourceUnpackedness NoSourceStrictness, ConT (mkName hsName))]
+
+      dataDec = DataD [] sumTyName [] Nothing
+                (map mkCon elements)
+                [DerivClause Nothing [ConT (mkName "Show"), ConT (mkName "Eq")]]
+
+      parserName   = mkName "parseRoot"
+      rendererName = mkName "renderRoot"
+
+      -- parseRoot :: Element -> Validation Root
+      parseSig = SigD parserName (ArrowT `AppT` xmlElement `AppT` (validTy `AppT` ConT sumTyName))
+      parseFun = FunD parserName [Clause [VarP (mkName "el")] (NormalB (parseSumBody elements)) []]
+
+      -- renderRoot :: Root -> Element
+      renderSig = SigD rendererName (ArrowT `AppT` ConT sumTyName `AppT` xmlElement)
+      renderFun = FunD rendererName (map mkRenderClause elements)
+
+      inst = mkXsdParseableInstance sumTyName parserName rendererName
+
+  pure [dataDec, parseSig, parseFun, renderSig, renderFun, inst]
+
+-- | Build the parse body for a sum type.
+-- Tries each element's parser by name, selecting the first match.
+-- @
+-- case localName el of
+--   "circle"    -> RootCircle    <$> parseCircle el
+--   "rectangle" -> RootRectangle <$> parseRectangle el
+--   _           -> vError "..."
+-- @
+parseSumBody :: [XSD.Element] -> Exp
+parseSumBody elements =
+  let elVar = mkName "el"
+      -- case XSD.Helpers.localName el of ...
+      scrutinee = AppE (VarE (mkName "XSD.Helpers.localName")) (VarE elVar)
+      mkMatch el =
+        let xmlName = T.unpack (XSD.elementName el)
+            hsName  = toHsName (XSD.elementName el)
+            conName = mkName $ "Root" ++ hsName
+            parserN = mkName $ "parse" ++ hsName
+            -- RootFoo <$> parseFoo el
+            body = InfixE
+              (Just (ConE conName))
+              (VarE (mkName "fmap"))
+              (Just (AppE (VarE parserN) (VarE elVar)))
+        in Match (LitP (StringL xmlName)) (NormalB body) []
+      fallback =
+        let allNames = map (T.unpack . XSD.elementName) elements
+            -- Build: vError ("Expected one of [...] but got <" ++ T.unpack (localName el) ++ ">")
+            errExpr = AppE (VarE (mkName "XSD.Helpers.vError"))
+              (InfixE
+                (Just (LitE (StringL ("Expected one of " ++ show allNames ++ " but got <"))))
+                (VarE (mkName "++"))
+                (Just (InfixE
+                  (Just (AppE (VarE (mkName "T.unpack"))
+                              (AppE (VarE (mkName "XSD.Helpers.localName")) (VarE elVar))))
+                  (VarE (mkName "++"))
+                  (Just (LitE (StringL ">"))))))
+        in Match WildP (NormalB errExpr) []
+  in CaseE scrutinee (map mkMatch elements ++ [fallback])
+
+-- | Build a render clause for one constructor of the sum type.
+-- @renderRoot (RootCircle x) = renderCircle x@
+mkRenderClause :: XSD.Element -> Clause
+mkRenderClause el =
+  let hsName   = toHsName (XSD.elementName el)
+      conName  = mkName $ "Root" ++ hsName
+      rendName = mkName $ "render" ++ hsName
+      xName    = mkName "x"
+  in Clause [ConP conName [] [VarP xName]] (NormalB (AppE (VarE rendName) (VarE xName))) []
+
+-- =========================================================
+--  XSD type mapping
+-- =========================================================
+
+-- | Map an XSD built-in type to a Haskell type.
+xsdTypeToHaskell :: Maybe TypeName -> Type
+xsdTypeToHaskell Nothing = ConT (mkName "T.Text")
+xsdTypeToHaskell (Just (_, local)) = case local of
+  "string"   -> ConT (mkName "T.Text")
+  "int"      -> ConT (mkName "Int")
+  "integer"  -> ConT (mkName "Int")
+  "long"     -> ConT (mkName "Int")
+  "short"    -> ConT (mkName "Int")
+  "byte"     -> ConT (mkName "Int")
+  "boolean"  -> ConT (mkName "Bool")
+  "double"   -> ConT (mkName "Double")
+  "float"    -> ConT (mkName "Double")
+  "decimal"  -> ConT (mkName "Double")
+  _          -> ConT (mkName "T.Text")
+
+-- | Map an XSD type name to the parser function name in generated code.
+xsdTypeParserName :: Maybe TypeName -> String
+xsdTypeParserName Nothing = "Just"
+xsdTypeParserName (Just (_, local)) = case local of
+  "string"   -> "Just"
+  "int"      -> "XSD.Helpers.parseXsInt"
+  "integer"  -> "XSD.Helpers.parseXsInt"
+  "long"     -> "XSD.Helpers.parseXsInt"
+  "short"    -> "XSD.Helpers.parseXsInt"
+  "byte"     -> "XSD.Helpers.parseXsInt"
+  "boolean"  -> "XSD.Helpers.parseXsBool"
+  "double"   -> "XSD.Helpers.parseXsDouble"
+  "float"    -> "XSD.Helpers.parseXsDouble"
+  "decimal"  -> "XSD.Helpers.parseXsDouble"
+  _          -> "Just"
+
+-- =========================================================
+--  Parse body generation
+-- =========================================================
+
+-- | Build parse body for a simple (text-only) element.
+-- Uses Applicative style with Validation:
+-- @
+-- checkElement "foo" 0 el *> (Success (Foo (nodeContentToText el)))
+-- @
+parseSimpleBody :: XSD.Element -> TH.Name -> Exp
+parseSimpleBody el typeName =
+  let elVar   = mkName "el"
+      checkE  = AppE (AppE (AppE (VarE (mkName "XSD.Helpers.checkElement"))
+                                 (LitE (StringL (T.unpack (XSD.elementName el)))))
+                           (LitE (IntegerL 0)))
+                     (VarE elVar)
+      body    = AppE (ConE (mkName "XSD.Helpers.Success"))
+                     (AppE (ConE typeName) (AppE (VarE (mkName "XSD.Helpers.nodeContentToText")) (VarE elVar)))
+  in InfixE (Just checkE) (VarE (mkName "*>")) (Just body)
+
+-- | Build parse body for a complex element with a sequence of children.
+-- Uses Applicative style with Validation:
+-- @
+-- checkElement "foo" 2 el >>= \cs ->
+--   Foo <$> parseChild "a" Just cs 0
+--       <*> parseChild "b" parseXsInt cs 1
+-- @
+--
+-- For zero children:
+-- @
+-- checkElement "foo" 0 el *> Success (Foo)
+-- @
+parseComplexBody :: XSD.Element -> [XSD.Element] -> TH.Name -> Exp
+parseComplexBody el children typeName =
+  let elVar      = mkName "el"
+      nChildren  = length children
+      csName     = if nChildren == 0 then mkName "_cs" else mkName "cs"
+
+      checkE  = AppE (AppE (AppE (VarE (mkName "XSD.Helpers.checkElement"))
+                                 (LitE (StringL (T.unpack (XSD.elementName el)))))
+                           (LitE (IntegerL (fromIntegral nChildren))))
+                     (VarE elVar)
+
+  in if nChildren == 0
+     then -- checkElement "foo" 0 el *> Success (Foo)
+       InfixE (Just checkE) (VarE (mkName "*>"))
+              (Just (AppE (ConE (mkName "XSD.Helpers.Success")) (ConE typeName)))
+     else -- checkElement ... el >>= \cs -> Constructor <$> parseChild ... <*> parseChild ...
+       let mkParseExpr (i, child) =
+             let parserFn  = xsdTypeParserName (XSD.elementType child)
+                 childName = T.unpack (XSD.elementName child)
+             in AppE (AppE (AppE (AppE (VarE (mkName "XSD.Helpers.parseChild"))
+                                       (LitE (StringL childName)))
+                                 (VarE (mkName parserFn)))
+                           (VarE csName))
+                     (LitE (IntegerL (fromIntegral i)))
+
+           -- Constructor <$> first <*> second <*> ...
+           firstParse = mkParseExpr (0 :: Int, head children)
+           restParses = map mkParseExpr (zip [1 :: Int ..] (tail children))
+
+           -- fmap Constructor firstParse
+           applicativeChain = foldl
+             (\acc p -> InfixE (Just acc) (VarE (mkName "<*>")) (Just p))
+             (InfixE (Just (ConE typeName)) (VarE (mkName "<$>")) (Just firstParse))
+             restParses
+
+           -- \cs -> applicativeChain
+           lambdaExpr = LamE [VarP csName] applicativeChain
+
+       in -- checkElement ... >>= \cs -> ...
+          InfixE (Just checkE) (VarE (mkName ">>=")) (Just lambdaExpr)
+
+-- =========================================================
+--  Render body generation
+-- =========================================================
+
+-- | Build render body for a simple (text-only) element.
+renderSimpleBody :: XSD.Element -> Exp
+renderSimpleBody el =
+  AppE (AppE (VarE (mkName "XSD.Helpers.textElement"))
+             (LitE (StringL (T.unpack (XSD.elementName el)))))
+       (VarE (mkName "c"))
+
+-- | Build render body for a complex element with children.
+-- Uses 'wrapElement' and 'textElement'.
+renderComplexBody :: XSD.Element -> [XSD.Element] -> Exp
+renderComplexBody el children =
+  let vName = mkName "v"
+
+      mkChildExpr child =
+        let fldName     = mkName $ toFieldName (XSD.elementName el) (XSD.elementName child)
+            fieldVal    = AppE (VarE fldName) (VarE vName)
+            rendered    = xsdTypeRenderer (XSD.elementType child) fieldVal
+        in AppE (AppE (VarE (mkName "XSD.Helpers.textElement"))
+                      (LitE (StringL (T.unpack (XSD.elementName child)))))
+                rendered
+
+      childExprs = ListE (map mkChildExpr children)
+
+  in AppE (AppE (VarE (mkName "XSD.Helpers.wrapElement"))
+                (LitE (StringL (T.unpack (XSD.elementName el)))))
+          childExprs
+
+-- | Convert a field value to text for rendering
+xsdTypeRenderer :: Maybe TypeName -> Exp -> Exp
+xsdTypeRenderer Nothing val = val
+xsdTypeRenderer (Just (_, local)) val = case local of
+  "string"  -> val
+  "int"     -> AppE (VarE (mkName "XSD.Helpers.renderXsInt")) val
+  "integer" -> AppE (VarE (mkName "XSD.Helpers.renderXsInt")) val
+  "long"    -> AppE (VarE (mkName "XSD.Helpers.renderXsInt")) val
+  "short"   -> AppE (VarE (mkName "XSD.Helpers.renderXsInt")) val
+  "byte"    -> AppE (VarE (mkName "XSD.Helpers.renderXsInt")) val
+  "boolean" -> AppE (VarE (mkName "XSD.Helpers.renderXsBool")) val
+  "double"  -> AppE (VarE (mkName "XSD.Helpers.renderXsDouble")) val
+  "float"   -> AppE (VarE (mkName "XSD.Helpers.renderXsDouble")) val
+  "decimal" -> AppE (VarE (mkName "XSD.Helpers.renderXsDouble")) val
+  _         -> val
+
+-- =========================================================
+--  Utilities
+-- =========================================================
+
+-- | Convert a local name into a valid Haskell type name (capitalize).
 toHsName :: Text -> String
 toHsName = T.unpack . capitalize . T.map (\b -> if b == '-' then '_' else b)
+
+-- | Build a record field name like "personName", "personAge"
+toFieldName :: Text -> Text -> String
+toFieldName parent child =
+  let p = T.map (\b -> if b == '-' then '_' else b) parent
+      c = capitalize (T.map (\b -> if b == '-' then '_' else b) child)
+  in T.unpack (T.append p c)
 
 capitalize :: Text -> Text
 capitalize txt = case T.uncons txt of
   Nothing -> ""
   Just (c, rest) -> T.cons (toUpper c) rest
 
--- | Utilities used in generated code
--- extract text content from element (simplified)
-nodeContentToText :: XML.Element -> Text
-nodeContentToText e = T.concat [t | XML.NodeContent (XML.ContentText t) <- XML.elementNodes e]
+generateHaskellCode :: String -> XSD.Schema -> Q Text
+generateHaskellCode moduleName schema = do
+  let header = unlines
+        [ "{-# LANGUAGE OverloadedStrings #-}"
+        , "{-# LANGUAGE DuplicateRecordFields #-}"
+        , "{-# LANGUAGE MultiParamTypeClasses #-}"
+        , ""
+        , "module " ++ moduleName ++ " where"
+        , ""
+        , "import qualified Data.Text as T"
+        , "import qualified Data.XML.Types"
+        , "import XSD.Helpers"
+        , ""
+        ]
+  decls <- genFromSchema schema
+  let declsStr = pprint decls
+  pure $ T.pack $ header ++ declsStr
 
--- | Generate Haskell source code from schema
-generateHaskellCode :: XSD.Schema -> Text
-generateHaskellCode schema = T.pack $ unlines $ [
-  "{-# LANGUAGE OverloadedStrings #-}",
-  "",
-  "module XSD.GeneratedSchema where",
-  "",
-  "import qualified Data.Text as T",
-  "import qualified Data.XML.Types as XML",
-  "import Data.Time (Day, UTCTime)",
-  "import qualified XSD.Types as XSD",
-  "",
-  "-- Generated types",
-  "-- Qualified name (namespace URI, local name)",
-  "type QName = (Maybe T.Text, T.Text)",
-  "",
-  "-- A name referring to a type, possibly qualified.",
-  "type TypeName = QName",
-  "",
-  "-- Basic XML Schema built-in datatypes as Haskell synonyms.",
-  "type XsdString = T.Text",
-  "type XsdInt = Integer",
-  "type XsdBool = Bool",
-  "type XsdDate = Day",
-  "type XsdDateTime = UTCTime",
-  "",
-  "-- Facets on simple type restrictions.",
-  "data Facet",
-  "  = MinLength Int",
-  "  | MaxLength Int",
-  "  | Pattern T.Text",
-  "  | Enumeration [T.Text]",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Restriction base and its facets.",
-  "data Restriction = Restriction",
-  "  { restrictionBase :: TypeName",
-  "  , restrictionFacets :: [Facet]",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Attribute declaration.",
-  "data Attribute = Attribute",
-  "  { attributeName :: T.Text",
-  "  , attributeType :: Maybe TypeName",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Element reference in sequences.",
-  "data ElementRef = ElementRef",
-  "  { elementRefName :: T.Text",
-  "  , elementRefMinOccurs :: Maybe Int",
-  "  , elementRefMaxOccurs :: Maybe Int",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Sequence of elements.",
-  "data Sequence = Sequence",
-  "  { sequenceElements :: [ElementRef]",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Simple type definition.",
-  "data SimpleType = SimpleType",
-  "  { simpleTypeName :: Maybe T.Text",
-  "  , simpleTypeRestriction :: Maybe Restriction",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Complex type content model.",
-  "data ComplexType = ComplexType",
-  "  { complexTypeName :: Maybe T.Text",
-  "  , complexTypeAttributes :: [Attribute]",
-  "  , complexTypeSequence :: Maybe Sequence",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Element declaration.",
-  "data Element = Element",
-  "  { elementName :: T.Text",
-  "  , elementType :: Maybe TypeName",
-  "  , elementMinOccurs :: Maybe Int",
-  "  , elementMaxOccurs :: Maybe Int",
-  "  , elementNillable :: Bool",
-  "  , elementAbstract :: Bool",
-  "  , elementSubstitutionGroup :: Maybe T.Text",
-  "  , elementDefault :: Maybe T.Text",
-  "  , elementFixed :: Maybe T.Text",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Top-level schema container.",
-  "data Schema = Schema",
-  "  { schemaTargetNamespace :: Maybe T.Text",
-  "  , schemaElements :: [Element]",
-  "  , schemaSimpleTypes :: [SimpleType]",
-  "  , schemaComplexTypes :: [ComplexType]",
-  "  }",
-  "  deriving (Eq, Show)",
-  "",
-  "-- Utility functions",
-  "isElement :: T.Text -> XML.Element -> Bool",
-  "isElement name el = XML.nameLocalName (XML.elementName el) == name",
-  "",
-  "parseElementWith :: T.Text -> (T.Text -> a) -> XML.Element -> Maybe a",
-  "parseElementWith name ctor el = if isElement name el then Just (ctor (nodeContentToText el)) else Nothing",
-  "",
-  "renderElementWith :: T.Text -> T.Text -> XML.Element",
-  "renderElementWith name content = XML.Element { XML.elementName = XML.Name name Nothing Nothing, XML.elementAttributes = [], XML.elementNodes = [XML.NodeContent (XML.ContentText content)] }",
-  "",
-  "nodeContentToText :: XML.Element -> T.Text",
-  "nodeContentToText e = T.concat [t | XML.NodeContent (XML.ContentText t) <- XML.elementNodes e]",
-  "",
-  "-- Element parsers"
-  ] ++ concatMap genParser (XSD.schemaElements schema) ++ [
-  "",
-  "-- Element renderers"
-  ] ++ concatMap genRenderer (XSD.schemaElements schema) ++ [
-  ""
-  ]
-
-genParser :: XSD.Element -> [String]
-genParser el = [
-  "parse" ++ name ++ " :: XML.Element -> Maybe " ++ name,
-  "parse" ++ name ++ " = parseElementWith \"" ++ T.unpack (XSD.elementName el) ++ "\" " ++ name
-  ]
-  where name = T.unpack (capitalize (XSD.elementName el))
-
-genRenderer :: XSD.Element -> [String]
-genRenderer el = [
-  "render" ++ name ++ " :: T.Text -> XML.Element",
-  "render" ++ name ++ " = renderElementWith \"" ++ T.unpack (XSD.elementName el) ++ "\""
-  ]
-  where name = T.unpack (capitalize (XSD.elementName el))
