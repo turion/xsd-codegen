@@ -1,1 +1,1 @@
-Element <sms>: expected 3 child elements but got 2
+Expected child element <recipient> but got <text>

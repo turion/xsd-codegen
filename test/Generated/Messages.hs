@@ -16,7 +16,7 @@ data Email
     deriving (Show, Eq)
 parseEmail :: Data.XML.Types.Element ->
               XSD.Helpers.Validation Email
-parseEmail el = XSD.Helpers.checkElement "email" 4 el >>= (\cs -> (((Email <$> XSD.Helpers.parseChild "from" Just cs 0) <*> XSD.Helpers.parseChild "to" Just cs 1) <*> XSD.Helpers.parseChild "subject" Just cs 2) <*> XSD.Helpers.parseChild "body" Just cs 3)
+parseEmail el = XSD.Helpers.parseSequenceChildren "email" el ((((Email <$> XSD.Helpers.seqRequired "from" Just) <*> XSD.Helpers.seqRequired "to" Just) <*> XSD.Helpers.seqRequired "subject" Just) <*> XSD.Helpers.seqRequired "body" Just)
 renderEmail :: Email -> Data.XML.Types.Element
 renderEmail v = XSD.Helpers.wrapElement "email" [XSD.Helpers.textElement "from" (emailFrom v),
                                                  XSD.Helpers.textElement "to" (emailTo v),
@@ -30,7 +30,7 @@ data Sms
            smsText :: T.Text}
     deriving (Show, Eq)
 parseSms :: Data.XML.Types.Element -> XSD.Helpers.Validation Sms
-parseSms el = XSD.Helpers.checkElement "sms" 3 el >>= (\cs -> ((Sms <$> XSD.Helpers.parseChild "sender" Just cs 0) <*> XSD.Helpers.parseChild "recipient" Just cs 1) <*> XSD.Helpers.parseChild "text" Just cs 2)
+parseSms el = XSD.Helpers.parseSequenceChildren "sms" el (((Sms <$> XSD.Helpers.seqRequired "sender" Just) <*> XSD.Helpers.seqRequired "recipient" Just) <*> XSD.Helpers.seqRequired "text" Just)
 renderSms :: Sms -> Data.XML.Types.Element
 renderSms v = XSD.Helpers.wrapElement "sms" [XSD.Helpers.textElement "sender" (smsSender v),
                                              XSD.Helpers.textElement "recipient" (smsRecipient v),

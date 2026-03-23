@@ -16,7 +16,7 @@ data Weather
     deriving (Show, Eq)
 parseWeather :: Data.XML.Types.Element ->
                 XSD.Helpers.Validation Weather
-parseWeather el = XSD.Helpers.checkElement "weather" 4 el >>= (\cs -> (((Weather <$> XSD.Helpers.parseChild "city" Just cs 0) <*> XSD.Helpers.parseChild "temperature" XSD.Helpers.parseXsDouble cs 1) <*> XSD.Helpers.parseChild "humidity" XSD.Helpers.parseXsDouble cs 2) <*> XSD.Helpers.parseChild "raining" XSD.Helpers.parseXsBool cs 3)
+parseWeather el = XSD.Helpers.parseSequenceChildren "weather" el ((((Weather <$> XSD.Helpers.seqRequired "city" Just) <*> XSD.Helpers.seqRequired "temperature" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "humidity" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "raining" XSD.Helpers.parseXsBool)
 renderWeather :: Weather -> Data.XML.Types.Element
 renderWeather v = XSD.Helpers.wrapElement "weather" [XSD.Helpers.textElement "city" (weatherCity v),
                                                      XSD.Helpers.textElement "temperature" (XSD.Helpers.renderXsDouble (weatherTemperature v)),

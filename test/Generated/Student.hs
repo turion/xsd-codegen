@@ -16,7 +16,7 @@ data Student
     deriving (Show, Eq)
 parseStudent :: Data.XML.Types.Element ->
                 XSD.Helpers.Validation Student
-parseStudent el = XSD.Helpers.checkElement "student" 4 el >>= (\cs -> (((Student <$> XSD.Helpers.parseChild "name" Just cs 0) <*> XSD.Helpers.parseChild "studentId" XSD.Helpers.parseXsInt cs 1) <*> XSD.Helpers.parseChild "gpa" XSD.Helpers.parseXsDouble cs 2) <*> XSD.Helpers.parseChild "enrolled" XSD.Helpers.parseXsBool cs 3)
+parseStudent el = XSD.Helpers.parseSequenceChildren "student" el ((((Student <$> XSD.Helpers.seqRequired "name" Just) <*> XSD.Helpers.seqRequired "studentId" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "gpa" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "enrolled" XSD.Helpers.parseXsBool)
 renderStudent :: Student -> Data.XML.Types.Element
 renderStudent v = XSD.Helpers.wrapElement "student" [XSD.Helpers.textElement "name" (studentName v),
                                                      XSD.Helpers.textElement "studentId" (XSD.Helpers.renderXsInt (studentStudentId v)),

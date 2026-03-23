@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<n1:GEG-Energieausweis xmlns:n1="https://energieausweis.dibt.de/schema/Kontrollsystem-GEG-2024_V1_0.xsd">
+  <n1:Energieausweis-Daten Gesetzesgrundlage="GEG-2024" Rechtsstand="2024-01-01" Rechtsstand-Grund="Ausweisausstellung (bei Verbrauchsausweisen und alle anderen Fälle)">
+    <n1:Registriernummer>BY-2024-000123456</n1:Registriernummer>
+    <n1:Ausstellungsdatum>2024-06-15</n1:Ausstellungsdatum>
+    <n1:Bundesland>Bayern</n1:Bundesland>
+    <n1:Postleitzahl>803XX</n1:Postleitzahl>
+    <n1:Gebaeudeteil>Ganzes Gebäude</n1:Gebaeudeteil>
+    <n1:Baujahr-Gebaeude>1985</n1:Baujahr-Gebaeude>
+    <n1:Altersklasse-Gebaeude>1984...1994</n1:Altersklasse-Gebaeude>
+    <n1:Baujahr-Waermeerzeuger>2010</n1:Baujahr-Waermeerzeuger>
+    <n1:Altersklasse-Waermeerzeuger>2010...2016</n1:Altersklasse-Waermeerzeuger>
+    <n1:wesentliche-Energietraeger-Heizung>Erdgas</n1:wesentliche-Energietraeger-Heizung>
+    <n1:wesentliche-Energietraeger-Warmwasser>Erdgas</n1:wesentliche-Energietraeger-Warmwasser>
+    <n1:Erneuerbare-Art>keine</n1:Erneuerbare-Art>
+    <n1:Erneuerbare-Verwendung>keine</n1:Erneuerbare-Verwendung>
+    <n1:Lueftungsart-Fensterlueftung>true</n1:Lueftungsart-Fensterlueftung>
+    <n1:Lueftungsart-Schachtlueftung>false</n1:Lueftungsart-Schachtlueftung>
+    <n1:Lueftungsart-Anlage-o-WRG>false</n1:Lueftungsart-Anlage-o-WRG>
+    <n1:Lueftungsart-Anlage-m-WRG>false</n1:Lueftungsart-Anlage-m-WRG>
+    <n1:Kuehlungsart-passive-Kuehlung>false</n1:Kuehlungsart-passive-Kuehlung>
+    <n1:Kuehlungsart-Strom>false</n1:Kuehlungsart-Strom>
+    <n1:Kuehlungsart-Waerme>false</n1:Kuehlungsart-Waerme>
+    <n1:Kuehlungsart-gelieferte-Kaelte>false</n1:Kuehlungsart-gelieferte-Kaelte>
+    <n1:Keine-inspektionspflichtige-Anlage>true</n1:Keine-inspektionspflichtige-Anlage>
+    <n1:Nutzung-zur-Erfuellung-von-EE-neue-Anlage>false</n1:Nutzung-zur-Erfuellung-von-EE-neue-Anlage>
+    <n1:EE-Angabe-Warmwasser>false</n1:EE-Angabe-Warmwasser>
+    <n1:EE-Angabe-Heizung>false</n1:EE-Angabe-Heizung>
+    <n1:Keine-Pauschale-Erfuellungsoptionen-Anlagentyp>true</n1:Keine-Pauschale-Erfuellungsoptionen-Anlagentyp>
+    <n1:Nutzung-bei-Bestandsanlagen>false</n1:Nutzung-bei-Bestandsanlagen>
+    <n1:Treibhausgasemissionen>42.50</n1:Treibhausgasemissionen>
+    <n1:Ausstellungsanlass>Vermietung-Verkauf</n1:Ausstellungsanlass>
+    <n1:Datenerhebung-Aussteller>true</n1:Datenerhebung-Aussteller>
+    <n1:Datenerhebung-Eigentuemer>false</n1:Datenerhebung-Eigentuemer>
+    <n1:Wohngebaeude>
+      <n1:Gebaeudetyp>Mehrfamilienhaus</n1:Gebaeudetyp>
+      <n1:Anzahl-Wohneinheiten>6</n1:Anzahl-Wohneinheiten>
+      <n1:Gebaeudenutzflaeche>480</n1:Gebaeudenutzflaeche>
+      <n1:Verbrauchswerte>
+        <n1:Flaechenermittlung-AN-aus-Wohnflaeche>false</n1:Flaechenermittlung-AN-aus-Wohnflaeche>
+        <n1:Energietraeger>
+          <n1:Energietraeger-Verbrauch>Erdgas in kWh Heizwert</n1:Energietraeger-Verbrauch>
+          <n1:Unterer-Heizwert>1.00</n1:Unterer-Heizwert>
+          <n1:Primaerenergiefaktor>1.10</n1:Primaerenergiefaktor>
+          <n1:Emissionsfaktor>240</n1:Emissionsfaktor>
+          <n1:Zeitraum>
+            <n1:Startdatum>2021-01-01</n1:Startdatum>
+            <n1:Enddatum>2021-12-31</n1:Enddatum>
+            <n1:Verbrauchte-Menge>45000</n1:Verbrauchte-Menge>
+            <n1:Energieverbrauch>45000</n1:Energieverbrauch>
+            <n1:Energieverbrauchsanteil-Warmwasser-zentral>5400</n1:Energieverbrauchsanteil-Warmwasser-zentral>
+            <n1:Warmwasserwertermittlung>Rechenwert nach Heizkostenverordnung (Wohngebäude)</n1:Warmwasserwertermittlung>
+            <n1:Energieverbrauchsanteil-Heizung>39600</n1:Energieverbrauchsanteil-Heizung>
+            <n1:Klimafaktor>1.03</n1:Klimafaktor>
+          </n1:Zeitraum>
+          <n1:Zeitraum>
+            <n1:Startdatum>2022-01-01</n1:Startdatum>
+            <n1:Enddatum>2022-12-31</n1:Enddatum>
+            <n1:Verbrauchte-Menge>43000</n1:Verbrauchte-Menge>
+            <n1:Energieverbrauch>43000</n1:Energieverbrauch>
+            <n1:Energieverbrauchsanteil-Warmwasser-zentral>5160</n1:Energieverbrauchsanteil-Warmwasser-zentral>
+            <n1:Warmwasserwertermittlung>Rechenwert nach Heizkostenverordnung (Wohngebäude)</n1:Warmwasserwertermittlung>
+            <n1:Energieverbrauchsanteil-Heizung>37840</n1:Energieverbrauchsanteil-Heizung>
+            <n1:Klimafaktor>1.05</n1:Klimafaktor>
+          </n1:Zeitraum>
+          <n1:Zeitraum>
+            <n1:Startdatum>2023-01-01</n1:Startdatum>
+            <n1:Enddatum>2023-12-31</n1:Enddatum>
+            <n1:Verbrauchte-Menge>44000</n1:Verbrauchte-Menge>
+            <n1:Energieverbrauch>44000</n1:Energieverbrauch>
+            <n1:Energieverbrauchsanteil-Warmwasser-zentral>5280</n1:Energieverbrauchsanteil-Warmwasser-zentral>
+            <n1:Warmwasserwertermittlung>Rechenwert nach Heizkostenverordnung (Wohngebäude)</n1:Warmwasserwertermittlung>
+            <n1:Energieverbrauchsanteil-Heizung>38720</n1:Energieverbrauchsanteil-Heizung>
+            <n1:Klimafaktor>1.04</n1:Klimafaktor>
+          </n1:Zeitraum>
+        </n1:Energietraeger>
+        <n1:Leerstandszuschlag-Heizung>
+          <n1:kein-Leerstand>Kein längerer Leerstand Heizung zu berücksichtigen.</n1:kein-Leerstand>
+        </n1:Leerstandszuschlag-Heizung>
+        <n1:Leerstandszuschlag-Warmwasser>
+          <n1:keine-Nutzung-von-WW>false</n1:keine-Nutzung-von-WW>
+          <n1:kein-Leerstand>Kein längerer Leerstand Warmwasser zu berücksichtigen.</n1:kein-Leerstand>
+        </n1:Leerstandszuschlag-Warmwasser>
+        <n1:Mittlerer-Endenergieverbrauch>91.67</n1:Mittlerer-Endenergieverbrauch>
+        <n1:Mittlerer-Primaerenergieverbrauch>100.83</n1:Mittlerer-Primaerenergieverbrauch>
+        <n1:Energieeffizienzklasse>C</n1:Energieeffizienzklasse>
+      </n1:Verbrauchswerte>
+    </n1:Wohngebaeude>
+    <n1:Empfehlungen-moeglich>false</n1:Empfehlungen-moeglich>
+    <n1:Keine-Modernisierung-Erweiterung-Vorhaben>true</n1:Keine-Modernisierung-Erweiterung-Vorhaben>
+  </n1:Energieausweis-Daten>
+</n1:GEG-Energieausweis>

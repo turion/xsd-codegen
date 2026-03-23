@@ -1,1 +1,3 @@
-Child element 3: expected <intVal> but got <intvalue>
+Expected child element <intVal> but got <intvalue>
+Expected child element <longVal> but got <intvalue>
+Element <measurement>: 2 unexpected trailing child elements (first: <intvalue>)

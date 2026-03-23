@@ -15,7 +15,7 @@ data Book
             bookPages :: Int}
     deriving (Show, Eq)
 parseBook :: Data.XML.Types.Element -> XSD.Helpers.Validation Book
-parseBook el = XSD.Helpers.checkElement "book" 4 el >>= (\cs -> (((Book <$> XSD.Helpers.parseChild "title" Just cs 0) <*> XSD.Helpers.parseChild "author" Just cs 1) <*> XSD.Helpers.parseChild "isbn" Just cs 2) <*> XSD.Helpers.parseChild "pages" XSD.Helpers.parseXsInt cs 3)
+parseBook el = XSD.Helpers.parseSequenceChildren "book" el ((((Book <$> XSD.Helpers.seqRequired "title" Just) <*> XSD.Helpers.seqRequired "author" Just) <*> XSD.Helpers.seqRequired "isbn" Just) <*> XSD.Helpers.seqRequired "pages" XSD.Helpers.parseXsInt)
 renderBook :: Book -> Data.XML.Types.Element
 renderBook v = XSD.Helpers.wrapElement "book" [XSD.Helpers.textElement "title" (bookTitle v),
                                                XSD.Helpers.textElement "author" (bookAuthor v),
@@ -30,7 +30,7 @@ data Dvd
            dvdRating :: Double}
     deriving (Show, Eq)
 parseDvd :: Data.XML.Types.Element -> XSD.Helpers.Validation Dvd
-parseDvd el = XSD.Helpers.checkElement "dvd" 4 el >>= (\cs -> (((Dvd <$> XSD.Helpers.parseChild "title" Just cs 0) <*> XSD.Helpers.parseChild "director" Just cs 1) <*> XSD.Helpers.parseChild "duration" XSD.Helpers.parseXsInt cs 2) <*> XSD.Helpers.parseChild "rating" XSD.Helpers.parseXsDouble cs 3)
+parseDvd el = XSD.Helpers.parseSequenceChildren "dvd" el ((((Dvd <$> XSD.Helpers.seqRequired "title" Just) <*> XSD.Helpers.seqRequired "director" Just) <*> XSD.Helpers.seqRequired "duration" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "rating" XSD.Helpers.parseXsDouble)
 renderDvd :: Dvd -> Data.XML.Types.Element
 renderDvd v = XSD.Helpers.wrapElement "dvd" [XSD.Helpers.textElement "title" (dvdTitle v),
                                              XSD.Helpers.textElement "director" (dvdDirector v),

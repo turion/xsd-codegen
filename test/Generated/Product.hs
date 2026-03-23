@@ -16,7 +16,7 @@ data Product
     deriving (Show, Eq)
 parseProduct :: Data.XML.Types.Element ->
                 XSD.Helpers.Validation Product
-parseProduct el = XSD.Helpers.checkElement "product" 4 el >>= (\cs -> (((Product <$> XSD.Helpers.parseChild "name" Just cs 0) <*> XSD.Helpers.parseChild "quantity" XSD.Helpers.parseXsInt cs 1) <*> XSD.Helpers.parseChild "weight" XSD.Helpers.parseXsDouble cs 2) <*> XSD.Helpers.parseChild "inStock" XSD.Helpers.parseXsBool cs 3)
+parseProduct el = XSD.Helpers.parseSequenceChildren "product" el ((((Product <$> XSD.Helpers.seqRequired "name" Just) <*> XSD.Helpers.seqRequired "quantity" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "weight" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "inStock" XSD.Helpers.parseXsBool)
 renderProduct :: Product -> Data.XML.Types.Element
 renderProduct v = XSD.Helpers.wrapElement "product" [XSD.Helpers.textElement "name" (productName v),
                                                      XSD.Helpers.textElement "quantity" (XSD.Helpers.renderXsInt (productQuantity v)),

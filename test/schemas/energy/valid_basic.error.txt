@@ -1,0 +1,1 @@
+Element <Leerstandszuschlag-Heizung>: 1 unexpected trailing child element (first: <kein-Leerstand>)

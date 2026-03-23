@@ -1,2 +1,3 @@
-Child element 1: expected <director> but got <duration>
-Child element 2: expected <duration> but got <director>
+Expected child element <director> but got <duration>
+Expected child element <rating> but got <director>
+Element <dvd>: 2 unexpected trailing child elements (first: <director>)

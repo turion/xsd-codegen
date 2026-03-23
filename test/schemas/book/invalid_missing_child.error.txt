@@ -1,1 +1,1 @@
-Element <book>: expected 3 child elements but got 2
+Expected child element <price> but no more children

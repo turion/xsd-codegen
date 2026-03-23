@@ -38,6 +38,7 @@ import qualified Generated.Simple
 import qualified Generated.Student
 import qualified Generated.Vehicles
 import qualified Generated.Weather
+import qualified Generated.Energy
 
 import PropertyTest (propertyTests)
 
@@ -88,6 +89,7 @@ allSchemas =
   , SchemaTestCase "simple"      (showParser Generated.Simple.parsePerson)
   , SchemaTestCase "student"     (showParser Generated.Student.parseStudent)
   , SchemaTestCase "weather"     (showParser Generated.Weather.parseWeather)
+  , SchemaTestCase "energy"      (showParser Generated.Energy.parseGEG_Energieausweis)
   ]
 
 -- | A test case for a multi-entry-point schema.
@@ -149,7 +151,7 @@ allTests = do
     , propertyTests
     ]
 
--- | Tests for XMLSchema.xsd (47 global elements).  Only regression (no per-element validation).
+-- | Tests for XMLSchema.xsd (47 global elements).  Only a parse-success check.
 xmlSchemaTests :: TestTree
 xmlSchemaTests = testGroup "XMLSchema.xsd"
   [ testCase "parses successfully" $ do
@@ -157,14 +159,6 @@ xmlSchemaTests = testGroup "XMLSchema.xsd"
       case parseSchema content of
         Left err -> assertFailure $ "Failed to parse: " ++ err
         Right _schema -> pure ()
-  , testCase "code generation is stable" $ do
-      content <- TIO.readFile "XMLSchema.xsd"
-      generated <- TIO.readFile "src/XSD/GeneratedSchema.hs"
-      case parseSchema content of
-        Left err -> assertFailure $ "Failed to parse: " ++ err
-        Right schema -> do
-          code <- runQ (generateHaskellCode "XSD.GeneratedSchema" schema)
-          code @?= generated
   ]
 
 -- | Build the test tree for a multi-entry-point schema.

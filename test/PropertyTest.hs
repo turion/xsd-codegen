@@ -10,7 +10,7 @@ import Test.Tasty.Falsify
 import qualified Test.Falsify.Generator as Gen
 import qualified Test.Falsify.Range as Range
 
-import qualified XSD.Types as XSD
+import qualified XSD.GeneratedXSDSchema as XSD
 import XSD.Generate (generateHaskellCode)
 import XSD.Helpers (Validation(..))
 import Language.Haskell.TH.Syntax (runQ)
@@ -103,11 +103,9 @@ genElementName = do
   chars <- replicateM len (Gen.inRange (Range.enum ('a', 'z')))
   pure $ T.pack chars
 
--- | Generate a random XSD.TypeName from the supported built-in types
-genTypeName :: Gen XSD.TypeName
-genTypeName = do
-  local <- Gen.elem supportedXsdTypes
-  pure (Just "xs", local)
+-- | Generate a random type name from the supported built-in types
+genTypeName :: Gen T.Text
+genTypeName = Gen.elem supportedXsdTypes
 
 -- | Generate a child XSD.Element (for inside a sequence)
 genChildElement :: Gen XSD.Element
@@ -117,14 +115,14 @@ genChildElement = do
   pure XSD.Element
     { XSD.elementName              = name
     , XSD.elementType              = Just ty
-    , XSD.elementComplexType       = Nothing
     , XSD.elementMinOccurs         = Nothing
     , XSD.elementMaxOccurs         = Nothing
-    , XSD.elementNillable          = False
-    , XSD.elementAbstract          = False
+    , XSD.elementNillable          = Nothing
+    , XSD.elementAbstract          = Nothing
     , XSD.elementSubstitutionGroup = Nothing
     , XSD.elementDefault           = Nothing
     , XSD.elementFixed             = Nothing
+    , XSD.elementComplexType       = Nothing
     }
 
 -- | Generate N child elements with distinct names
@@ -153,18 +151,18 @@ genSchema = do
         [ XSD.Element
             { XSD.elementName              = rootName
             , XSD.elementType              = Nothing
+            , XSD.elementMinOccurs         = Nothing
+            , XSD.elementMaxOccurs         = Nothing
+            , XSD.elementNillable          = Nothing
+            , XSD.elementAbstract          = Nothing
+            , XSD.elementSubstitutionGroup = Nothing
+            , XSD.elementDefault           = Nothing
+            , XSD.elementFixed             = Nothing
             , XSD.elementComplexType       = Just XSD.ComplexType
                 { XSD.complexTypeName       = Nothing
                 , XSD.complexTypeAttributes = []
                 , XSD.complexTypeSequence   = Just (XSD.Sequence children)
                 }
-            , XSD.elementMinOccurs         = Nothing
-            , XSD.elementMaxOccurs         = Nothing
-            , XSD.elementNillable          = False
-            , XSD.elementAbstract          = False
-            , XSD.elementSubstitutionGroup = Nothing
-            , XSD.elementDefault           = Nothing
-            , XSD.elementFixed             = Nothing
             }
         ]
     , XSD.schemaSimpleTypes  = []
@@ -175,9 +173,9 @@ genSchema = do
 --  XML Document Generator
 -- =========================================================
 
--- | Generate a text value valid for the given XSD.TypeName
-genValueForTypeName :: XSD.TypeName -> Gen T.Text
-genValueForTypeName (_, local) = case local of
+-- | Generate a text value valid for the given type name
+genValueForTypeName :: T.Text -> Gen T.Text
+genValueForTypeName local = case local of
   "string"  -> genStringValue
   "int"     -> genRangedInt (-2147483648) 2147483647
   "integer" -> genRangedInt (-1000000) 1000000
@@ -317,15 +315,15 @@ genWrongType schema = do
     corruptFirst pairs _ = pairs
 
 -- | Default type name when element has no type (treated as xs:string)
-typeNameOrDefault :: Maybe XSD.TypeName -> XSD.TypeName
-typeNameOrDefault Nothing       = (Just "xs", "string")
+typeNameOrDefault :: Maybe T.Text -> T.Text
+typeNameOrDefault Nothing       = "string"
 typeNameOrDefault (Just tname)  = tname
 
 -- | Check whether a type is a string type (always validates)
-isStringType :: Maybe XSD.TypeName -> Bool
-isStringType Nothing              = True
-isStringType (Just (_, "string")) = True
-isStringType _                    = False
+isStringType :: Maybe T.Text -> Bool
+isStringType Nothing         = True
+isStringType (Just "string") = True
+isStringType _               = False
 
 -- =========================================================
 --  Serializers
@@ -347,9 +345,9 @@ schemaToXsd schema = T.unlines
         , "  </xs:element>"
         ]
       Nothing -> case XSD.elementType el of
-        Just (_, local) ->
+        Just local ->
           "  <xs:element name=\"" <> XSD.elementName el
-            <> "\" type=\"xs:" <> local <> "\"/>\n"
+            <> "\" type=\"xs:" <> local <> "\"/>"
         Nothing ->
           "  <xs:element name=\"" <> XSD.elementName el <> "\"/>\n"
 
@@ -364,7 +362,7 @@ schemaToXsd schema = T.unlines
       Nothing -> "    <xs:complexType/>"
 
     seqChildToXsd el = case XSD.elementType el of
-      Just (_, local) ->
+      Just local ->
         "        <xs:element name=\"" <> XSD.elementName el
           <> "\" type=\"xs:" <> local <> "\"/>\n"
       Nothing ->
@@ -424,9 +422,9 @@ validateDocument schema doc =
 -- | Validate that a text value conforms to an XSD type name.
 -- Mirrors the logic in Generate.hs (xsdTypeParserName) plus
 -- XSD range constraints that xmllint enforces.
-validateTypeName :: Maybe XSD.TypeName -> T.Text -> Bool
+validateTypeName :: Maybe T.Text -> T.Text -> Bool
 validateTypeName Nothing _ = True  -- no type = text content, always valid
-validateTypeName (Just (_, local)) t = case local of
+validateTypeName (Just local) t = case local of
   "string"   -> True
   "int"      -> isValidIntInRange (-2147483648) 2147483647 t
   "integer"  -> isValidInt t

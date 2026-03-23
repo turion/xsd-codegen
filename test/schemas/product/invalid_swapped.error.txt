@@ -1,2 +1,4 @@
-Child element 0: expected <name> but got <quantity>
-Child element 1: expected <quantity> but got <name>
+Expected child element <name> but got <quantity>
+Expected child element <weight> but got <name>
+Expected child element <inStock> but got <name>
+Element <product>: 3 unexpected trailing child elements (first: <name>)

@@ -15,7 +15,7 @@ data Coordinates
     deriving (Show, Eq)
 parseCoordinates :: Data.XML.Types.Element ->
                     XSD.Helpers.Validation Coordinates
-parseCoordinates el = XSD.Helpers.checkElement "coordinates" 3 el >>= (\cs -> ((Coordinates <$> XSD.Helpers.parseChild "latitude" XSD.Helpers.parseXsDouble cs 0) <*> XSD.Helpers.parseChild "longitude" XSD.Helpers.parseXsDouble cs 1) <*> XSD.Helpers.parseChild "label" Just cs 2)
+parseCoordinates el = XSD.Helpers.parseSequenceChildren "coordinates" el (((Coordinates <$> XSD.Helpers.seqRequired "latitude" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "longitude" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "label" Just)
 renderCoordinates :: Coordinates -> Data.XML.Types.Element
 renderCoordinates v = XSD.Helpers.wrapElement "coordinates" [XSD.Helpers.textElement "latitude" (XSD.Helpers.renderXsDouble (coordinatesLatitude v)),
                                                              XSD.Helpers.textElement "longitude" (XSD.Helpers.renderXsDouble (coordinatesLongitude v)),

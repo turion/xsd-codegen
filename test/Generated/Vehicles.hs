@@ -15,7 +15,7 @@ data Car
            carHorsepower :: Int}
     deriving (Show, Eq)
 parseCar :: Data.XML.Types.Element -> XSD.Helpers.Validation Car
-parseCar el = XSD.Helpers.checkElement "car" 4 el >>= (\cs -> (((Car <$> XSD.Helpers.parseChild "make" Just cs 0) <*> XSD.Helpers.parseChild "model" Just cs 1) <*> XSD.Helpers.parseChild "year" XSD.Helpers.parseXsInt cs 2) <*> XSD.Helpers.parseChild "horsepower" XSD.Helpers.parseXsInt cs 3)
+parseCar el = XSD.Helpers.parseSequenceChildren "car" el ((((Car <$> XSD.Helpers.seqRequired "make" Just) <*> XSD.Helpers.seqRequired "model" Just) <*> XSD.Helpers.seqRequired "year" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "horsepower" XSD.Helpers.parseXsInt)
 renderCar :: Car -> Data.XML.Types.Element
 renderCar v = XSD.Helpers.wrapElement "car" [XSD.Helpers.textElement "make" (carMake v),
                                              XSD.Helpers.textElement "model" (carModel v),
@@ -30,7 +30,7 @@ data Bicycle
     deriving (Show, Eq)
 parseBicycle :: Data.XML.Types.Element ->
                 XSD.Helpers.Validation Bicycle
-parseBicycle el = XSD.Helpers.checkElement "bicycle" 3 el >>= (\cs -> ((Bicycle <$> XSD.Helpers.parseChild "brand" Just cs 0) <*> XSD.Helpers.parseChild "gears" XSD.Helpers.parseXsInt cs 1) <*> XSD.Helpers.parseChild "weight" XSD.Helpers.parseXsDouble cs 2)
+parseBicycle el = XSD.Helpers.parseSequenceChildren "bicycle" el (((Bicycle <$> XSD.Helpers.seqRequired "brand" Just) <*> XSD.Helpers.seqRequired "gears" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "weight" XSD.Helpers.parseXsDouble)
 renderBicycle :: Bicycle -> Data.XML.Types.Element
 renderBicycle v = XSD.Helpers.wrapElement "bicycle" [XSD.Helpers.textElement "brand" (bicycleBrand v),
                                                      XSD.Helpers.textElement "gears" (XSD.Helpers.renderXsInt (bicycleGears v)),
@@ -46,7 +46,7 @@ data Truck
     deriving (Show, Eq)
 parseTruck :: Data.XML.Types.Element ->
               XSD.Helpers.Validation Truck
-parseTruck el = XSD.Helpers.checkElement "truck" 5 el >>= (\cs -> ((((Truck <$> XSD.Helpers.parseChild "make" Just cs 0) <*> XSD.Helpers.parseChild "model" Just cs 1) <*> XSD.Helpers.parseChild "year" XSD.Helpers.parseXsInt cs 2) <*> XSD.Helpers.parseChild "payload" XSD.Helpers.parseXsDouble cs 3) <*> XSD.Helpers.parseChild "axles" XSD.Helpers.parseXsInt cs 4)
+parseTruck el = XSD.Helpers.parseSequenceChildren "truck" el (((((Truck <$> XSD.Helpers.seqRequired "make" Just) <*> XSD.Helpers.seqRequired "model" Just) <*> XSD.Helpers.seqRequired "year" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "payload" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "axles" XSD.Helpers.parseXsInt)
 renderTruck :: Truck -> Data.XML.Types.Element
 renderTruck v = XSD.Helpers.wrapElement "truck" [XSD.Helpers.textElement "make" (truckMake v),
                                                  XSD.Helpers.textElement "model" (truckModel v),

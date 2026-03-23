@@ -34,6 +34,7 @@ import qualified Generated.Simple
 import qualified Generated.Student
 import qualified Generated.Vehicles
 import qualified Generated.Weather
+import qualified Generated.Energy
 
 -- | Helper: wrap a 'Show'-able parser into a type-erased one.
 showP :: (Show a) => (el -> Validation a) -> el -> Validation String
@@ -54,6 +55,7 @@ main = do
   run base "simple"      (showP Generated.Simple.parsePerson)
   run base "student"     (showP Generated.Student.parseStudent)
   run base "weather"     (showP Generated.Weather.parseWeather)
+  run base "energy"      (showP Generated.Energy.parseGEG_Energieausweis)
   -- Multi-root: use per-element parsers so golden files match individual tests
   runMulti base "shapes"
     [ ("circle",    showP Generated.Shapes.parseCircle)

@@ -1,4 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE LambdaCase #-}
 
 -- | Common helper functions shared by all generated XSD parser modules.
 --
@@ -28,9 +29,27 @@ module XSD.Helpers
   , localName
   , checkElement
   , parseChild
+    -- * Sequential child parsing
+  , parseSequenceChildren
+  , seqLift
+  , seqRequired
+  , seqRequiredComplex
+  , seqOptional
+  , seqOptionalComplex
+  , seqList
+  , seqListComplex
+  , seqOptionalList
+  , seqOptionalListComplex
     -- * Element construction
   , textElement
   , wrapElement
+  , wrapElementAttrs
+    -- * Attribute handling
+  , getAttr
+  , getOptionalAttr
+  , getAttrAs
+  , getOptionalAttrAs
+  , mkAttr
     -- * Typeclass
   , XSDParseable(..)
   ) where
@@ -160,6 +179,66 @@ wrapElement name children =
     , Data.XML.Types.elementNodes      = map Data.XML.Types.NodeElement children
     }
 
+-- | Wrap a list of child elements under a parent element with the given name and attributes.
+wrapElementAttrs :: T.Text -> [(Data.XML.Types.Name, [Data.XML.Types.Content])] -> [Data.XML.Types.Element] -> Data.XML.Types.Element
+wrapElementAttrs name attrs children =
+  Data.XML.Types.Element
+    { Data.XML.Types.elementName       = Data.XML.Types.Name name Nothing Nothing
+    , Data.XML.Types.elementAttributes = attrs
+    , Data.XML.Types.elementNodes      = map Data.XML.Types.NodeElement children
+    }
+
+-- =========================================================
+--  Attribute handling
+-- =========================================================
+
+-- | Get a required text attribute from an element.
+getAttr :: T.Text -> Data.XML.Types.Element -> Validation T.Text
+getAttr attrName el =
+  let attrs = Data.XML.Types.elementAttributes el
+      match = [ v | (Data.XML.Types.Name n _ _, v) <- attrs, n == attrName ]
+  in case match of
+       ([ContentText t]:_) -> Success t
+       _ -> vError $
+         "Element <" ++ T.unpack (localName el)
+         ++ ">: missing required attribute \"" ++ T.unpack attrName ++ "\""
+
+-- | Get an optional text attribute from an element.
+getOptionalAttr :: T.Text -> Data.XML.Types.Element -> Validation (Maybe T.Text)
+getOptionalAttr attrName el =
+  let attrs = Data.XML.Types.elementAttributes el
+      match = [ v | (Data.XML.Types.Name n _ _, v) <- attrs, n == attrName ]
+  in case match of
+       ([ContentText t]:_) -> Success (Just t)
+       _                   -> Success Nothing
+
+-- | Get a required typed attribute from an element, applying a parser.
+getAttrAs :: T.Text -> (T.Text -> Maybe a) -> Data.XML.Types.Element -> Validation a
+getAttrAs attrName parser el =
+  getAttr attrName el >>= \t ->
+    case parser t of
+      Just v  -> Success v
+      Nothing -> vError $
+        "Element <" ++ T.unpack (localName el)
+        ++ ">: failed to parse attribute \"" ++ T.unpack attrName
+        ++ "\" value \"" ++ T.unpack t ++ "\""
+
+-- | Get an optional typed attribute from an element, applying a parser.
+getOptionalAttrAs :: T.Text -> (T.Text -> Maybe a) -> Data.XML.Types.Element -> Validation (Maybe a)
+getOptionalAttrAs attrName parser el =
+  getOptionalAttr attrName el >>= \case
+    Nothing -> Success Nothing
+    Just t  -> case parser t of
+      Just v  -> Success (Just v)
+      Nothing -> vError $
+        "Element <" ++ T.unpack (localName el)
+        ++ ">: failed to parse attribute \"" ++ T.unpack attrName
+        ++ "\" value \"" ++ T.unpack t ++ "\""
+
+-- | Build a single XML attribute name-value pair.
+mkAttr :: T.Text -> T.Text -> (Data.XML.Types.Name, [Data.XML.Types.Content])
+mkAttr name val = (Data.XML.Types.Name name Nothing Nothing, [ContentText val])
+
 -- =========================================================
 --  Primitive type parsers
 -- =========================================================
@@ -197,6 +276,168 @@ parseXsDouble t = case TR.double (T.strip t) of
 -- | Render a 'Double' to text.
 renderXsDouble :: Double -> T.Text
 renderXsDouble = T.pack . show
+
+-- =========================================================
+--  Sequential child parsing
+-- =========================================================
+
+-- | A sequential parser over a list of child elements.
+-- Tracks remaining children and collects errors.
+newtype SeqParser a = SeqParser { runSeqParser :: [Data.XML.Types.Element] -> (Validation a, [Data.XML.Types.Element]) }
+
+instance Functor SeqParser where
+  fmap f (SeqParser p) = SeqParser $ \cs ->
+    let (va, cs') = p cs in (fmap f va, cs')
+
+instance Applicative SeqParser where
+  pure a = SeqParser $ \cs -> (Success a, cs)
+  SeqParser pf <*> SeqParser pa = SeqParser $ \cs ->
+    let (vf, cs')  = pf cs
+        (va, cs'') = pa cs'
+    in (vf <*> va, cs'')
+
+-- | Run a sequential parser on the children of an element.
+-- Validates the element name, then runs the child parsers in order.
+-- Reports an error if unconsumed children remain.
+parseSequenceChildren :: T.Text -> Data.XML.Types.Element -> SeqParser a -> Validation a
+parseSequenceChildren expectedName el (SeqParser p) =
+  let actual = localName el
+      nameCheck
+        | actual == expectedName = Success ()
+        | otherwise = vError $
+            "Expected element <" ++ T.unpack expectedName
+            ++ "> but got <" ++ T.unpack actual ++ ">"
+      cs = childElements el
+      (result, remaining) = p cs
+      remainCheck
+        | null remaining = Success ()
+        | otherwise = vError $
+            "Element <" ++ T.unpack expectedName
+            ++ ">: " ++ show (length remaining)
+            ++ " unexpected trailing child element"
+            ++ (if length remaining == 1 then "" else "s")
+            ++ " (first: <" ++ T.unpack (localName (head remaining)) ++ ">)"
+  in nameCheck *> result <* remainCheck
+
+-- | Lift a 'Validation' into a 'SeqParser' without consuming any children.
+-- Useful for parsing XML attributes alongside sequential child parsing.
+seqLift :: Validation a -> SeqParser a
+seqLift v = SeqParser $ \cs -> (v, cs)
+
+-- | Consume a required simple child element by name with a text parser.
+seqRequired :: T.Text -> (T.Text -> Maybe a) -> SeqParser a
+seqRequired expectedName parser = SeqParser $ \cs -> case cs of
+  (c:rest)
+    | localName c == expectedName ->
+        case parser (nodeContentToText c) of
+          Just v  -> (Success v, rest)
+          Nothing -> (vError $
+            "Element <" ++ T.unpack expectedName
+            ++ ">: failed to parse value \""
+            ++ T.unpack (nodeContentToText c) ++ "\"", rest)
+    | otherwise -> (vError $
+        "Expected child element <" ++ T.unpack expectedName
+        ++ "> but got <" ++ T.unpack (localName c) ++ ">", cs)
+  [] -> (vError $
+    "Expected child element <" ++ T.unpack expectedName
+    ++ "> but no more children", cs)
+
+-- | Consume a required complex child element using a sub-parser.
+seqRequiredComplex :: T.Text -> (Data.XML.Types.Element -> Validation a) -> SeqParser a
+seqRequiredComplex expectedName subParser = SeqParser $ \cs -> case cs of
+  (c:rest)
+    | localName c == expectedName -> (subParser c, rest)
+    | otherwise -> (vError $
+        "Expected child element <" ++ T.unpack expectedName
+        ++ "> but got <" ++ T.unpack (localName c) ++ ">", cs)
+  [] -> (vError $
+    "Expected child element <" ++ T.unpack expectedName
+    ++ "> but no more children", cs)
+
+-- | Consume an optional simple child element by name with a text parser.
+-- Returns 'Nothing' if the next child doesn't match.
+seqOptional :: T.Text -> (T.Text -> Maybe a) -> SeqParser (Maybe a)
+seqOptional expectedName parser = SeqParser $ \cs -> case cs of
+  (c:rest)
+    | localName c == expectedName ->
+        case parser (nodeContentToText c) of
+          Just v  -> (Success (Just v), rest)
+          Nothing -> (vError $
+            "Element <" ++ T.unpack expectedName
+            ++ ">: failed to parse value \""
+            ++ T.unpack (nodeContentToText c) ++ "\"", rest)
+  _ -> (Success Nothing, cs)
+
+-- | Consume an optional complex child element using a sub-parser.
+-- Returns 'Nothing' if the next child doesn't match.
+seqOptionalComplex :: T.Text -> (Data.XML.Types.Element -> Validation a) -> SeqParser (Maybe a)
+seqOptionalComplex expectedName subParser = SeqParser $ \cs -> case cs of
+  (c:rest)
+    | localName c == expectedName -> (Just <$> subParser c, rest)
+  _ -> (Success Nothing, cs)
+
+-- | Consume one or more consecutive child elements with the given name,
+-- parsing each with a text parser. Returns a non-empty list.
+seqList :: T.Text -> (T.Text -> Maybe a) -> SeqParser [a]
+seqList expectedName parser = SeqParser $ \cs ->
+  let (matching, rest) = span (\c -> localName c == expectedName) cs
+  in if null matching
+     then (vError $
+       "Expected at least one child element <" ++ T.unpack expectedName
+       ++ "> but " ++ case cs of
+         [] -> "no more children"
+         (c:_) -> "got <" ++ T.unpack (localName c) ++ ">", cs)
+     else let parsed = map (\c -> case parser (nodeContentToText c) of
+                              Just v  -> Success v
+                              Nothing -> vError $
+                                "Element <" ++ T.unpack expectedName
+                                ++ ">: failed to parse value \""
+                                ++ T.unpack (nodeContentToText c) ++ "\"")
+                           matching
+              combined = sequenceV parsed
+          in (combined, rest)
+
+-- | Consume one or more consecutive complex child elements with the given name.
+-- Returns a non-empty list.
+seqListComplex :: T.Text -> (Data.XML.Types.Element -> Validation a) -> SeqParser [a]
+seqListComplex expectedName subParser = SeqParser $ \cs ->
+  let (matching, rest) = span (\c -> localName c == expectedName) cs
+  in if null matching
+     then (vError $
+       "Expected at least one child element <" ++ T.unpack expectedName
+       ++ "> but " ++ case cs of
+         [] -> "no more children"
+         (c:_) -> "got <" ++ T.unpack (localName c) ++ ">", cs)
+     else (sequenceV (map subParser matching), rest)
+
+-- | Consume zero or more consecutive simple child elements with the given name.
+-- Returns an empty list if none match (for minOccurs=0, maxOccurs>1).
+seqOptionalList :: T.Text -> (T.Text -> Maybe a) -> SeqParser [a]
+seqOptionalList expectedName parser = SeqParser $ \cs ->
+  let (matching, rest) = span (\c -> localName c == expectedName) cs
+      parsed = map (\c -> case parser (nodeContentToText c) of
+                      Just v  -> Success v
+                      Nothing -> vError $
+                        "Element <" ++ T.unpack expectedName
+                        ++ ">: failed to parse value \""
+                        ++ T.unpack (nodeContentToText c) ++ "\"")
+                   matching
+  in (sequenceV parsed, rest)
+
+-- | Consume zero or more consecutive complex child elements with the given name.
+-- Returns an empty list if none match (for minOccurs=0, maxOccurs>1).
+seqOptionalListComplex :: T.Text -> (Data.XML.Types.Element -> Validation a) -> SeqParser [a]
+seqOptionalListComplex expectedName subParser = SeqParser $ \cs ->
+  let (matching, rest) = span (\c -> localName c == expectedName) cs
+  in (sequenceV (map subParser matching), rest)
+
+-- | Sequence a list of Validations into a Validation of a list.
+sequenceV :: [Validation a] -> Validation [a]
+sequenceV [] = Success []
+sequenceV (Success a : rest) = (a :) <$> sequenceV rest
+sequenceV (Failure e : rest) = case sequenceV rest of
+  Failure e2 -> Failure (e ++ e2)
+  Success _  -> Failure e
 
 -- =========================================================
 --  Typeclass

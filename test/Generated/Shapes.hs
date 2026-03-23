@@ -13,7 +13,7 @@ data Circle
     deriving (Show, Eq)
 parseCircle :: Data.XML.Types.Element ->
                XSD.Helpers.Validation Circle
-parseCircle el = XSD.Helpers.checkElement "circle" 2 el >>= (\cs -> (Circle <$> XSD.Helpers.parseChild "radius" XSD.Helpers.parseXsDouble cs 0) <*> XSD.Helpers.parseChild "color" Just cs 1)
+parseCircle el = XSD.Helpers.parseSequenceChildren "circle" el ((Circle <$> XSD.Helpers.seqRequired "radius" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "color" Just)
 renderCircle :: Circle -> Data.XML.Types.Element
 renderCircle v = XSD.Helpers.wrapElement "circle" [XSD.Helpers.textElement "radius" (XSD.Helpers.renderXsDouble (circleRadius v)),
                                                    XSD.Helpers.textElement "color" (circleColor v)]
@@ -26,7 +26,7 @@ data Rectangle
     deriving (Show, Eq)
 parseRectangle :: Data.XML.Types.Element ->
                   XSD.Helpers.Validation Rectangle
-parseRectangle el = XSD.Helpers.checkElement "rectangle" 3 el >>= (\cs -> ((Rectangle <$> XSD.Helpers.parseChild "width" XSD.Helpers.parseXsDouble cs 0) <*> XSD.Helpers.parseChild "height" XSD.Helpers.parseXsDouble cs 1) <*> XSD.Helpers.parseChild "color" Just cs 2)
+parseRectangle el = XSD.Helpers.parseSequenceChildren "rectangle" el (((Rectangle <$> XSD.Helpers.seqRequired "width" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "height" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "color" Just)
 renderRectangle :: Rectangle -> Data.XML.Types.Element
 renderRectangle v = XSD.Helpers.wrapElement "rectangle" [XSD.Helpers.textElement "width" (XSD.Helpers.renderXsDouble (rectangleWidth v)),
                                                          XSD.Helpers.textElement "height" (XSD.Helpers.renderXsDouble (rectangleHeight v)),
@@ -40,7 +40,7 @@ data Triangle
     deriving (Show, Eq)
 parseTriangle :: Data.XML.Types.Element ->
                  XSD.Helpers.Validation Triangle
-parseTriangle el = XSD.Helpers.checkElement "triangle" 3 el >>= (\cs -> ((Triangle <$> XSD.Helpers.parseChild "base" XSD.Helpers.parseXsDouble cs 0) <*> XSD.Helpers.parseChild "height" XSD.Helpers.parseXsDouble cs 1) <*> XSD.Helpers.parseChild "color" Just cs 2)
+parseTriangle el = XSD.Helpers.parseSequenceChildren "triangle" el (((Triangle <$> XSD.Helpers.seqRequired "base" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "height" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "color" Just)
 renderTriangle :: Triangle -> Data.XML.Types.Element
 renderTriangle v = XSD.Helpers.wrapElement "triangle" [XSD.Helpers.textElement "base" (XSD.Helpers.renderXsDouble (triangleBase v)),
                                                        XSD.Helpers.textElement "height" (XSD.Helpers.renderXsDouble (triangleHeight v)),

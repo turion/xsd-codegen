@@ -1,1 +1,1 @@
-Element <sensor>: expected 4 child elements but got 3
+Expected child element <operational> but no more children

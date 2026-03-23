@@ -1,1 +1,1 @@
-Element <person>: expected 2 child elements but got 3
+Element <person>: 1 unexpected trailing child element (first: <email>)

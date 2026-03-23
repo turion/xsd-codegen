@@ -1,1 +1,1 @@
-Element <triangle>: expected 3 child elements but got 4
+Element <triangle>: 1 unexpected trailing child element (first: <opacity>)

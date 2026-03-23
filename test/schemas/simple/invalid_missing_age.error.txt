@@ -1,1 +1,1 @@
-Element <person>: expected 2 child elements but got 1
+Expected child element <age> but no more children

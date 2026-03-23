@@ -1,2 +1,2 @@
-Child element 1: expected <gears> but got <weight>
-Child element 2: expected <weight> but got <gears>
+Expected child element <gears> but got <weight>
+Element <bicycle>: 1 unexpected trailing child element (first: <gears>)

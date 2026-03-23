@@ -16,7 +16,7 @@ data Sensor
     deriving (Show, Eq)
 parseSensor :: Data.XML.Types.Element ->
                XSD.Helpers.Validation Sensor
-parseSensor el = XSD.Helpers.checkElement "sensor" 4 el >>= (\cs -> (((Sensor <$> XSD.Helpers.parseChild "sensorName" Just cs 0) <*> XSD.Helpers.parseChild "reading" XSD.Helpers.parseXsInt cs 1) <*> XSD.Helpers.parseChild "calibration" XSD.Helpers.parseXsDouble cs 2) <*> XSD.Helpers.parseChild "operational" XSD.Helpers.parseXsBool cs 3)
+parseSensor el = XSD.Helpers.parseSequenceChildren "sensor" el ((((Sensor <$> XSD.Helpers.seqRequired "sensorName" Just) <*> XSD.Helpers.seqRequired "reading" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "calibration" XSD.Helpers.parseXsDouble) <*> XSD.Helpers.seqRequired "operational" XSD.Helpers.parseXsBool)
 renderSensor :: Sensor -> Data.XML.Types.Element
 renderSensor v = XSD.Helpers.wrapElement "sensor" [XSD.Helpers.textElement "sensorName" (sensorSensorName v),
                                                    XSD.Helpers.textElement "reading" (XSD.Helpers.renderXsInt (sensorReading v)),

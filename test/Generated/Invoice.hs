@@ -15,7 +15,7 @@ data Invoice
     deriving (Show, Eq)
 parseInvoice :: Data.XML.Types.Element ->
                 XSD.Helpers.Validation Invoice
-parseInvoice el = XSD.Helpers.checkElement "invoice" 3 el >>= (\cs -> ((Invoice <$> XSD.Helpers.parseChild "invoiceNumber" Just cs 0) <*> XSD.Helpers.parseChild "lineItems" XSD.Helpers.parseXsInt cs 1) <*> XSD.Helpers.parseChild "total" XSD.Helpers.parseXsDouble cs 2)
+parseInvoice el = XSD.Helpers.parseSequenceChildren "invoice" el (((Invoice <$> XSD.Helpers.seqRequired "invoiceNumber" Just) <*> XSD.Helpers.seqRequired "lineItems" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "total" XSD.Helpers.parseXsDouble)
 renderInvoice :: Invoice -> Data.XML.Types.Element
 renderInvoice v = XSD.Helpers.wrapElement "invoice" [XSD.Helpers.textElement "invoiceNumber" (invoiceInvoiceNumber v),
                                                      XSD.Helpers.textElement "lineItems" (XSD.Helpers.renderXsInt (invoiceLineItems v)),

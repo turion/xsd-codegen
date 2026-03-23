@@ -1,1 +1,3 @@
-Element <invoice>: expected 3 child elements but got 0
+Expected child element <invoiceNumber> but no more children
+Expected child element <lineItems> but no more children
+Expected child element <total> but no more children

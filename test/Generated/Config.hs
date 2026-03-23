@@ -16,7 +16,7 @@ data Config
     deriving (Show, Eq)
 parseConfig :: Data.XML.Types.Element ->
                XSD.Helpers.Validation Config
-parseConfig el = XSD.Helpers.checkElement "config" 4 el >>= (\cs -> (((Config <$> XSD.Helpers.parseChild "appName" Just cs 0) <*> XSD.Helpers.parseChild "debugMode" XSD.Helpers.parseXsBool cs 1) <*> XSD.Helpers.parseChild "version" Just cs 2) <*> XSD.Helpers.parseChild "timeout" XSD.Helpers.parseXsDouble cs 3)
+parseConfig el = XSD.Helpers.parseSequenceChildren "config" el ((((Config <$> XSD.Helpers.seqRequired "appName" Just) <*> XSD.Helpers.seqRequired "debugMode" XSD.Helpers.parseXsBool) <*> XSD.Helpers.seqRequired "version" Just) <*> XSD.Helpers.seqRequired "timeout" XSD.Helpers.parseXsDouble)
 renderConfig :: Config -> Data.XML.Types.Element
 renderConfig v = XSD.Helpers.wrapElement "config" [XSD.Helpers.textElement "appName" (configAppName v),
                                                    XSD.Helpers.textElement "debugMode" (XSD.Helpers.renderXsBool (configDebugMode v)),

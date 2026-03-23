@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Simplified XSD that describes the subset of XSD our parser/generator uses. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://www.w3.org/2001/XMLSchema"
+           elementFormDefault="qualified">
+
+  <!-- Top-level schema element -->
+  <xs:element name="schema">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="element" type="tns:Element" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element name="simpleType" type="tns:SimpleType" minOccurs="0" maxOccurs="unbounded"/>
+        <xs:element name="complexType" type="tns:ComplexType" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+      <xs:attribute name="targetNamespace" type="xs:string"/>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Element declaration -->
+  <xs:complexType name="Element">
+    <xs:sequence>
+      <xs:element name="complexType" type="tns:ComplexType" minOccurs="0" maxOccurs="1"/>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string" use="required"/>
+    <xs:attribute name="type" type="xs:string"/>
+    <xs:attribute name="minOccurs" type="xs:int"/>
+    <xs:attribute name="maxOccurs" type="xs:string"/>
+    <xs:attribute name="nillable" type="xs:boolean"/>
+    <xs:attribute name="abstract" type="xs:boolean"/>
+    <xs:attribute name="substitutionGroup" type="xs:string"/>
+    <xs:attribute name="default" type="xs:string"/>
+    <xs:attribute name="fixed" type="xs:string"/>
+  </xs:complexType>
+
+  <!-- Complex type -->
+  <xs:complexType name="ComplexType">
+    <xs:sequence>
+      <xs:element name="attribute" type="tns:Attribute" minOccurs="0" maxOccurs="unbounded"/>
+      <xs:element name="sequence" type="tns:Sequence" minOccurs="0" maxOccurs="1"/>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string"/>
+  </xs:complexType>
+
+  <!-- Attribute declaration -->
+  <xs:complexType name="Attribute">
+    <xs:attribute name="name" type="xs:string" use="required"/>
+    <xs:attribute name="type" type="xs:string"/>
+    <xs:attribute name="use" type="xs:string"/>
+  </xs:complexType>
+
+  <!-- Sequence -->
+  <xs:complexType name="Sequence">
+    <xs:sequence>
+      <xs:element name="element" type="tns:Element" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- Simple type -->
+  <xs:complexType name="SimpleType">
+    <xs:sequence>
+      <xs:element name="restriction" type="tns:Restriction" minOccurs="0" maxOccurs="1"/>
+    </xs:sequence>
+    <xs:attribute name="name" type="xs:string"/>
+  </xs:complexType>
+
+  <!-- Restriction -->
+  <xs:complexType name="Restriction">
+    <xs:sequence>
+      <xs:element name="minLength" minOccurs="0" maxOccurs="1">
+        <xs:complexType>
+          <xs:attribute name="value" type="xs:int" use="required"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="maxLength" minOccurs="0" maxOccurs="1">
+        <xs:complexType>
+          <xs:attribute name="value" type="xs:int" use="required"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="pattern" minOccurs="0" maxOccurs="1">
+        <xs:complexType>
+          <xs:attribute name="value" type="xs:string" use="required"/>
+        </xs:complexType>
+      </xs:element>
+      <xs:element name="enumeration" minOccurs="0" maxOccurs="unbounded">
+        <xs:complexType>
+          <xs:attribute name="value" type="xs:string" use="required"/>
+        </xs:complexType>
+      </xs:element>
+    </xs:sequence>
+    <xs:attribute name="base" type="xs:string" use="required"/>
+  </xs:complexType>
+
+</xs:schema>

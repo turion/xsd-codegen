@@ -1,2 +1,3 @@
-Child element 1: expected <debugMode> but got <version>
-Child element 2: expected <version> but got <debugMode>
+Expected child element <debugMode> but got <version>
+Expected child element <timeout> but got <debugMode>
+Element <config>: 2 unexpected trailing child elements (first: <debugMode>)

@@ -7,26 +7,28 @@ import qualified Data.Text.IO as TIO
 import XSD.Parse (parseSchema)
 import XSD.Generate (generateHaskellCode)
 import Language.Haskell.TH.Syntax (runQ)
-import Data.Char (isAlphaNum, isAsciiUpper)
+import Data.Char (isAlphaNum, isAsciiUpper, toUpper)
+import System.FilePath (takeDirectory, takeBaseName, (</>), takeExtension)
+import System.Directory (doesDirectoryExist)
+import Control.Monad (forM_)
 
 data Options = Options
-  { inputFile :: FilePath
-  , outputFile :: FilePath
+  { inputFiles :: [FilePath]
+  , outputPath :: FilePath
   }
 
 options :: Parser Options
 options = Options
-  <$> strOption
-      ( long "input"
-     <> short 'i'
-     <> metavar "FILE"
-     <> help "Input XSD file" )
+  <$> some (strArgument
+      ( metavar "INPUT..."
+     <> help "Input XSD file(s), or directories containing schema.xsd" ))
   <*> strOption
       ( long "output"
      <> short 'o'
-     <> metavar "FILE"
-     <> help "Output Haskell file" )
-
+     <> metavar "PATH"
+     <> help "Output file or directory. When a directory, output filenames are derived from input paths."
+     <> value ""
+     <> showDefault )
 
 main :: IO ()
 main = do
@@ -34,16 +36,61 @@ main = do
     ( fullDesc
    <> progDesc "Generate Haskell code from XSD schema"
    <> header "xsd-to-hs - XSD to Haskell converter" )
-  content <- TIO.readFile (inputFile opts)
-  let modName = filePathToModuleName (outputFile opts)
+
+  -- Expand inputs: directories become dir/schema.xsd
+  expanded <- expandInputs (inputFiles opts)
+
+  case expanded of
+    -- Single input, explicit output file (backwards compatible)
+    [single] | not (null (outputPath opts))
+             , takeExtension (outputPath opts) == ".hs" -> do
+        processOne single (outputPath opts)
+
+    -- Multiple inputs or directory output
+    _ -> do
+        let outDir = if null (outputPath opts) then "." else outputPath opts
+        forM_ expanded $ \inp -> do
+          let outFile = deriveOutputPath outDir inp
+          processOne inp outFile
+
+-- | Process a single schema file
+processOne :: FilePath -> FilePath -> IO ()
+processOne inp out = do
+  content <- TIO.readFile inp
+  let modName = filePathToModuleName out
   case parseSchema content of
-    Left err -> error $ "Parse error: " ++ err
+    Left err -> putStrLn $ "Error parsing " ++ inp ++ ": " ++ err
     Right schema -> do
       code <- runQ (generateHaskellCode modName schema)
-      TIO.writeFile (outputFile opts) code
-      putStrLn $ "Generated Haskell code written to " ++ outputFile opts
+      if out == "-" || out == "/dev/stdout"
+        then TIO.putStr code
+        else do
+          TIO.writeFile out code
+          putStrLn $ inp ++ " -> " ++ out
 
--- | Convert a file path like "src/XSD/GeneratedSchema.hs" to a module name like "XSD.GeneratedSchema"
+-- | Expand input arguments: directories become dir/schema.xsd
+expandInputs :: [FilePath] -> IO [FilePath]
+expandInputs = fmap concat . mapM expandOne
+  where
+    expandOne path = do
+      isDir <- doesDirectoryExist path
+      if isDir
+        then return [path </> "schema.xsd"]
+        else return [path]
+
+-- | Derive output .hs file path from output directory and input schema path.
+-- e.g. deriveOutputPath "test/Generated" "test/schemas/energy/schema.xsd"
+--      == "test/Generated/Energy.hs"
+deriveOutputPath :: FilePath -> FilePath -> FilePath
+deriveOutputPath outDir inp =
+  let dirName = takeBaseName (takeDirectory inp)  -- "energy"
+      modName = capitalize dirName                -- "Energy"
+  in outDir </> modName ++ ".hs"
+  where
+    capitalize [] = []
+    capitalize (c:cs) = toUpper c : cs
+
+-- | Convert a file path like "test/Generated/Energy.hs" to a module name like "Generated.Energy"
 filePathToModuleName :: FilePath -> String
 filePathToModuleName path =
   let -- Remove .hs extension

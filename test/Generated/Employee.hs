@@ -16,7 +16,7 @@ data Employee
     deriving (Show, Eq)
 parseEmployee :: Data.XML.Types.Element ->
                  XSD.Helpers.Validation Employee
-parseEmployee el = XSD.Helpers.checkElement "employee" 4 el >>= (\cs -> (((Employee <$> XSD.Helpers.parseChild "firstName" Just cs 0) <*> XSD.Helpers.parseChild "lastName" Just cs 1) <*> XSD.Helpers.parseChild "age" XSD.Helpers.parseXsInt cs 2) <*> XSD.Helpers.parseChild "active" XSD.Helpers.parseXsBool cs 3)
+parseEmployee el = XSD.Helpers.parseSequenceChildren "employee" el ((((Employee <$> XSD.Helpers.seqRequired "firstName" Just) <*> XSD.Helpers.seqRequired "lastName" Just) <*> XSD.Helpers.seqRequired "age" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "active" XSD.Helpers.parseXsBool)
 renderEmployee :: Employee -> Data.XML.Types.Element
 renderEmployee v = XSD.Helpers.wrapElement "employee" [XSD.Helpers.textElement "firstName" (employeeFirstName v),
                                                        XSD.Helpers.textElement "lastName" (employeeLastName v),

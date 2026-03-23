@@ -1,2 +1,2 @@
-Child element 0: expected <name> but got <age>
-Child element 1: expected <age> but got <name>
+Expected child element <name> but got <age>
+Element <person>: 1 unexpected trailing child element (first: <name>)

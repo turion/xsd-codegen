@@ -17,7 +17,7 @@ data Measurement
     deriving (Show, Eq)
 parseMeasurement :: Data.XML.Types.Element ->
                     XSD.Helpers.Validation Measurement
-parseMeasurement el = XSD.Helpers.checkElement "measurement" 5 el >>= (\cs -> ((((Measurement <$> XSD.Helpers.parseChild "sensorId" Just cs 0) <*> XSD.Helpers.parseChild "byteVal" XSD.Helpers.parseXsInt cs 1) <*> XSD.Helpers.parseChild "shortVal" XSD.Helpers.parseXsInt cs 2) <*> XSD.Helpers.parseChild "intVal" XSD.Helpers.parseXsInt cs 3) <*> XSD.Helpers.parseChild "longVal" XSD.Helpers.parseXsInt cs 4)
+parseMeasurement el = XSD.Helpers.parseSequenceChildren "measurement" el (((((Measurement <$> XSD.Helpers.seqRequired "sensorId" Just) <*> XSD.Helpers.seqRequired "byteVal" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "shortVal" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "intVal" XSD.Helpers.parseXsInt) <*> XSD.Helpers.seqRequired "longVal" XSD.Helpers.parseXsInt)
 renderMeasurement :: Measurement -> Data.XML.Types.Element
 renderMeasurement v = XSD.Helpers.wrapElement "measurement" [XSD.Helpers.textElement "sensorId" (measurementSensorId v),
                                                              XSD.Helpers.textElement "byteVal" (XSD.Helpers.renderXsInt (measurementByteVal v)),
