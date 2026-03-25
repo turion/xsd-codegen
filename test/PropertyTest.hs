@@ -10,13 +10,14 @@ import Test.Tasty.Falsify
 import qualified Test.Falsify.Generator as Gen
 import qualified Test.Falsify.Range as Range
 
-import qualified XSD.GeneratedXSDSchema as XSD
+import qualified XSD.BootstrapSchema as XSD
 import XSD.Generate (generateHaskellCode)
 import XSD.Helpers (Validation(..))
 import Language.Haskell.TH.Syntax (runQ)
 
 import Control.Monad (replicateM)
 import Data.List.NonEmpty (NonEmpty(..))
+import Data.Maybe (fromMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
 import qualified Data.Text.Read as TR
@@ -79,6 +80,10 @@ prop_agreesWithXmllint = do
 --  An XML document we can serialize to text
 -- =========================================================
 
+-- | Helper to get element name, defaulting to empty.
+eName :: XSD.Element -> T.Text
+eName = fromMaybe "" . XSD.elementName
+
 -- | A generated XML document (lightweight, just for serialization)
 data XmlDoc = XmlDoc
   { xmlRootName :: T.Text
@@ -113,16 +118,28 @@ genChildElement = do
   name <- genElementName
   ty   <- genTypeName
   pure XSD.Element
-    { XSD.elementName              = name
+    { XSD.elementName              = Just name
+    , XSD.elementRef               = Nothing
     , XSD.elementType              = Just ty
+    , XSD.elementSubstitutionGroup = Nothing
     , XSD.elementMinOccurs         = Nothing
     , XSD.elementMaxOccurs         = Nothing
-    , XSD.elementNillable          = Nothing
-    , XSD.elementAbstract          = Nothing
-    , XSD.elementSubstitutionGroup = Nothing
     , XSD.elementDefault           = Nothing
     , XSD.elementFixed             = Nothing
+    , XSD.elementNillable          = Nothing
+    , XSD.elementAbstract          = Nothing
+    , XSD.elementFinal             = Nothing
+    , XSD.elementBlock             = Nothing
+    , XSD.elementForm              = Nothing
+    , XSD.elementTargetNamespace   = Nothing
+    , XSD.elementId                = Nothing
+    , XSD.elementAnnotation        = Nothing
+    , XSD.elementSimpleType        = Nothing
     , XSD.elementComplexType       = Nothing
+    , XSD.elementAlternatives      = []
+    , XSD.elementKeys              = []
+    , XSD.elementKeyrefs           = []
+    , XSD.elementUniques           = []
     }
 
 -- | Generate N child elements with distinct names
@@ -133,10 +150,11 @@ genDistinctChildren n = go n []
     go remaining acc = do
       child <- genChildElement
       let usedNames = map XSD.elementName acc
-          name' = if XSD.elementName child `elem` usedNames
-                  then XSD.elementName child <> T.pack (show remaining)
-                  else XSD.elementName child
-      go (remaining - 1) (child { XSD.elementName = name' } : acc)
+          childName = fromMaybe "" (XSD.elementName child)
+          name' = if Just childName `elem` usedNames
+                  then childName <> T.pack (show remaining)
+                  else childName
+      go (remaining - 1) (child { XSD.elementName = Just name' } : acc)
 
 -- | Generate a full XSD.Schema with one root element containing a
 -- complexType with a sequence of typed children.
@@ -145,28 +163,61 @@ genSchema = do
   rootName    <- genElementName
   numChildren <- Gen.int (Range.between (1, 4))
   children    <- genDistinctChildren numChildren
+  let seqChildren = map XSD.SElement children
   pure XSD.Schema
-    { XSD.schemaTargetNamespace = Nothing
-    , XSD.schemaElements =
-        [ XSD.Element
-            { XSD.elementName              = rootName
+    { XSD.schemaTargetNamespace        = Nothing
+    , XSD.schemaVersion                = Nothing
+    , XSD.schemaFinalDefault           = Nothing
+    , XSD.schemaBlockDefault           = Nothing
+    , XSD.schemaAttributeFormDefault   = Nothing
+    , XSD.schemaElementFormDefault     = Nothing
+    , XSD.schemaDefaultAttributes      = Nothing
+    , XSD.schemaXpathDefaultNamespace  = Nothing
+    , XSD.schemaId                     = Nothing
+    , XSD.schemaLang                   = Nothing
+    , XSD.schemaChildren =
+        [ XSD.SCElement XSD.Element
+            { XSD.elementName              = Just rootName
+            , XSD.elementRef               = Nothing
             , XSD.elementType              = Nothing
+            , XSD.elementSubstitutionGroup = Nothing
             , XSD.elementMinOccurs         = Nothing
             , XSD.elementMaxOccurs         = Nothing
-            , XSD.elementNillable          = Nothing
-            , XSD.elementAbstract          = Nothing
-            , XSD.elementSubstitutionGroup = Nothing
             , XSD.elementDefault           = Nothing
             , XSD.elementFixed             = Nothing
+            , XSD.elementNillable          = Nothing
+            , XSD.elementAbstract          = Nothing
+            , XSD.elementFinal             = Nothing
+            , XSD.elementBlock             = Nothing
+            , XSD.elementForm              = Nothing
+            , XSD.elementTargetNamespace   = Nothing
+            , XSD.elementId                = Nothing
+            , XSD.elementAnnotation        = Nothing
+            , XSD.elementSimpleType        = Nothing
             , XSD.elementComplexType       = Just XSD.ComplexType
-                { XSD.complexTypeName       = Nothing
-                , XSD.complexTypeAttributes = []
-                , XSD.complexTypeSequence   = Just (XSD.Sequence children)
+                { XSD.complexTypeName                   = Nothing
+                , XSD.complexTypeMixed                  = Nothing
+                , XSD.complexTypeAbstract               = Nothing
+                , XSD.complexTypeFinal                  = Nothing
+                , XSD.complexTypeBlock                  = Nothing
+                , XSD.complexTypeDefaultAttributesApply = Nothing
+                , XSD.complexTypeId                     = Nothing
+                , XSD.complexTypeAnnotation             = Nothing
+                , XSD.complexTypeContent                = Just $ XSD.CTDirect $
+                    XSD.CMSequence XSD.Sequence
+                      { XSD.sequenceMinOccurs  = Nothing
+                      , XSD.sequenceMaxOccurs  = Nothing
+                      , XSD.sequenceId         = Nothing
+                      , XSD.sequenceAnnotation = Nothing
+                      , XSD.sequenceChildren   = seqChildren
+                      }
                 }
+            , XSD.elementAlternatives      = []
+            , XSD.elementKeys              = []
+            , XSD.elementKeyrefs           = []
+            , XSD.elementUniques           = []
             }
         ]
-    , XSD.schemaSimpleTypes  = []
-    , XSD.schemaComplexTypes = []
     }
 
 -- =========================================================
@@ -206,13 +257,16 @@ genValueForTypeName local = case local of
 
 -- | Extract the root element from a schema (assumes exactly one)
 schemaRootElement :: XSD.Schema -> XSD.Element
-schemaRootElement = head . XSD.schemaElements
+schemaRootElement s = head [ e | XSD.SCElement e <- XSD.schemaChildren s ]
 
 -- | Extract the child elements from a schema's root element
 schemaChildElements :: XSD.Schema -> [XSD.Element]
 schemaChildElements schema =
   case XSD.elementComplexType (schemaRootElement schema) of
-    Just ct -> maybe [] XSD.sequenceElements (XSD.complexTypeSequence ct)
+    Just ct -> case XSD.complexTypeContent ct of
+      Just (XSD.CTDirect (XSD.CMSequence sq)) ->
+        [ el | XSD.SElement el <- XSD.sequenceChildren sq ]
+      _ -> []
     Nothing -> []
 
 -- | Generate an XML document that may or may not conform to the schema.
@@ -233,11 +287,11 @@ genValidXml schema = do
   let root     = schemaRootElement schema
       children = schemaChildElements schema
   childVals <- mapM genValidChild children
-  pure $ XmlDoc (XSD.elementName root) childVals
+  pure $ XmlDoc (eName root) childVals
   where
     genValidChild el = do
       val <- genValueForTypeName (typeNameOrDefault (XSD.elementType el))
-      pure (XSD.elementName el, val)
+      pure (eName el, val)
 
 -- | Generate XML with wrong root element name
 genWrongRoot :: XSD.Schema -> Gen XmlDoc
@@ -245,7 +299,7 @@ genWrongRoot schema = do
   let root     = schemaRootElement schema
       children = schemaChildElements schema
   wrongName <- genElementName
-  let rootName = if wrongName == XSD.elementName root
+  let rootName = if wrongName == eName root
                  then wrongName <> "x"
                  else wrongName
   childVals <- mapM genValidChild children
@@ -253,7 +307,7 @@ genWrongRoot schema = do
   where
     genValidChild el = do
       val <- genValueForTypeName (typeNameOrDefault (XSD.elementType el))
-      pure (XSD.elementName el, val)
+      pure (eName el, val)
 
 -- | Generate XML with swapped children (if >= 2)
 genSwappedChildren :: XSD.Schema -> Gen XmlDoc
@@ -264,12 +318,12 @@ genSwappedChildren schema
           children = schemaChildElements schema
       childVals <- mapM genValidChild children
       case childVals of
-        (a:b:rest) -> pure $ XmlDoc (XSD.elementName root) (b:a:rest)
-        _          -> pure $ XmlDoc (XSD.elementName root) childVals
+        (a:b:rest) -> pure $ XmlDoc (eName root) (b:a:rest)
+        _          -> pure $ XmlDoc (eName root) childVals
   where
     genValidChild el = do
       val <- genValueForTypeName (typeNameOrDefault (XSD.elementType el))
-      pure (XSD.elementName el, val)
+      pure (eName el, val)
 
 -- | Generate XML with a missing child
 genMissingChild :: XSD.Schema -> Gen XmlDoc
@@ -277,11 +331,11 @@ genMissingChild schema = do
   let root     = schemaRootElement schema
       children = schemaChildElements schema
   childVals <- mapM genValidChild children
-  pure $ XmlDoc (XSD.elementName root) (init childVals)
+  pure $ XmlDoc (eName root) (init childVals)
   where
     genValidChild el = do
       val <- genValueForTypeName (typeNameOrDefault (XSD.elementType el))
-      pure (XSD.elementName el, val)
+      pure (eName el, val)
 
 -- | Generate XML with an extra child
 genExtraChild :: XSD.Schema -> Gen XmlDoc
@@ -290,11 +344,11 @@ genExtraChild schema = do
       children = schemaChildElements schema
   childVals <- mapM genValidChild children
   extraName <- genElementName
-  pure $ XmlDoc (XSD.elementName root) (childVals ++ [(extraName, "extra")])
+  pure $ XmlDoc (eName root) (childVals ++ [(extraName, "extra")])
   where
     genValidChild el = do
       val <- genValueForTypeName (typeNameOrDefault (XSD.elementType el))
-      pure (XSD.elementName el, val)
+      pure (eName el, val)
 
 -- | Generate XML with wrong type for one child value
 genWrongType :: XSD.Schema -> Gen XmlDoc
@@ -303,11 +357,11 @@ genWrongType schema = do
       children = schemaChildElements schema
   childVals <- mapM genValidChild children
   let corrupted = corruptFirst childVals children
-  pure $ XmlDoc (XSD.elementName root) corrupted
+  pure $ XmlDoc (eName root) corrupted
   where
     genValidChild el = do
       val <- genValueForTypeName (typeNameOrDefault (XSD.elementType el))
-      pure (XSD.elementName el, val)
+      pure (eName el, val)
     corruptFirst [] _ = []
     corruptFirst ((n,_):rest) (el:els)
       | not (isStringType (XSD.elementType el)) = (n, "not_valid") : rest
@@ -334,39 +388,42 @@ schemaToXsd :: XSD.Schema -> T.Text
 schemaToXsd schema = T.unlines
   [ "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
   , "<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">"
-  , T.concat (map elementToXsd (XSD.schemaElements schema))
+  , T.concat (map schemaChildToXsd (XSD.schemaChildren schema))
   , "</xs:schema>"
   ]
   where
+    schemaChildToXsd (XSD.SCElement el) = elementToXsd el
+    schemaChildToXsd _                  = ""
+
     elementToXsd el = case XSD.elementComplexType el of
       Just ct -> T.unlines
-        [ "  <xs:element name=\"" <> XSD.elementName el <> "\">"
+        [ "  <xs:element name=\"" <> eName el <> "\">"
         , complexTypeToXsd ct
         , "  </xs:element>"
         ]
       Nothing -> case XSD.elementType el of
         Just local ->
-          "  <xs:element name=\"" <> XSD.elementName el
-            <> "\" type=\"xs:" <> local <> "\"/>"
+          "  <xs:element name=\"" <> eName el
+            <> "\" type=\"xs:" <> local <> "\"/>\n"
         Nothing ->
-          "  <xs:element name=\"" <> XSD.elementName el <> "\"/>\n"
+          "  <xs:element name=\"" <> eName el <> "\"/>\n"
 
-    complexTypeToXsd ct = case XSD.complexTypeSequence ct of
-      Just sq -> T.unlines
+    complexTypeToXsd ct = case XSD.complexTypeContent ct of
+      Just (XSD.CTDirect (XSD.CMSequence sq)) -> T.unlines
         [ "    <xs:complexType>"
         , "      <xs:sequence>"
-        , T.concat (map seqChildToXsd (XSD.sequenceElements sq))
+        , T.concat (map seqChildToXsd [ e | XSD.SElement e <- XSD.sequenceChildren sq ])
         , "      </xs:sequence>"
         , "    </xs:complexType>"
         ]
-      Nothing -> "    <xs:complexType/>"
+      _ -> "    <xs:complexType/>"
 
     seqChildToXsd el = case XSD.elementType el of
       Just local ->
-        "        <xs:element name=\"" <> XSD.elementName el
+        "        <xs:element name=\"" <> eName el
           <> "\" type=\"xs:" <> local <> "\"/>\n"
       Nothing ->
-        "        <xs:element name=\"" <> XSD.elementName el <> "\"/>\n"
+        "        <xs:element name=\"" <> eName el <> "\"/>\n"
 
 -- | Serialize an XmlDoc to XML text
 xmlDocToText :: XmlDoc -> T.Text
@@ -402,8 +459,8 @@ validateDocument schema doc =
   let root     = schemaRootElement schema
       children = schemaChildElements schema
       nameCheck
-        | xmlRootName doc == XSD.elementName root = Success ()
-        | otherwise = Failure ["Expected root <" ++ T.unpack (XSD.elementName root)
+        | xmlRootName doc == eName root = Success ()
+        | otherwise = Failure ["Expected root <" ++ T.unpack (eName root)
                               ++ "> but got <" ++ T.unpack (xmlRootName doc) ++ ">"]
       lenCheck
         | length (xmlChildren doc) == length children = Success ()
@@ -413,8 +470,8 @@ validateDocument schema doc =
   in nameCheck *> lenCheck *> foldr (*>) (Success ()) childChecks
   where
     validateChild el (name, val)
-      | name /= XSD.elementName el = Failure ["Expected child <" ++ T.unpack (XSD.elementName el)
-                                              ++ "> but got <" ++ T.unpack name ++ ">"]
+      | name /= eName el = Failure ["Expected child <" ++ T.unpack (eName el)
+                                   ++ "> but got <" ++ T.unpack name ++ ">"]
       | not (validateTypeName (XSD.elementType el) val) = Failure ["Failed to parse <"
                                                                    ++ T.unpack name ++ "> value"]
       | otherwise = Success ()

@@ -283,7 +283,7 @@ renderXsDouble = T.pack . show
 
 -- | A sequential parser over a list of child elements.
 -- Tracks remaining children and collects errors.
-newtype SeqParser a = SeqParser { runSeqParser :: [Data.XML.Types.Element] -> (Validation a, [Data.XML.Types.Element]) }
+newtype SeqParser a = SeqParser ([Data.XML.Types.Element] -> (Validation a, [Data.XML.Types.Element]))
 
 instance Functor SeqParser where
   fmap f (SeqParser p) = SeqParser $ \cs ->

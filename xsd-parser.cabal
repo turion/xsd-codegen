@@ -61,6 +61,7 @@ library
     exposed-modules:   XSD.Parse
                      , XSD.Generate
                      , XSD.Helpers
+                     , XSD.BootstrapSchema
                      , XSD.GeneratedXSDSchema
                      , XSD.Testing
 
@@ -82,7 +83,6 @@ library
 
     -- Directories containing source files.
     hs-source-dirs:   src
-                     , .
 
     -- Base language which the package is written in.
     default-language: Haskell2010
