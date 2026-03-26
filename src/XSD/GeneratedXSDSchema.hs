@@ -8,164 +8,59 @@ import qualified Data.Text as T
 import qualified Data.XML.Types
 import XSD.Helpers
 
-data Appinfo = Appinfo {} deriving (Show, Eq)
-parseAppinfo :: Data.XML.Types.Element ->
-                XSD.Helpers.Validation Appinfo
-parseAppinfo el = XSD.Helpers.parseSequenceChildren "appinfo" el (pure Appinfo)
-renderAppinfo :: Appinfo -> Data.XML.Types.Element
-renderAppinfo _v = XSD.Helpers.wrapElement "appinfo" []
-instance XSD.Helpers.XSDParseable Appinfo
-    where {parseXML = parseAppinfo; renderXML = renderAppinfo}
-data Documentation = Documentation {} deriving (Show, Eq)
-parseDocumentation :: Data.XML.Types.Element ->
-                      XSD.Helpers.Validation Documentation
-parseDocumentation el = XSD.Helpers.parseSequenceChildren "documentation" el (pure Documentation)
-renderDocumentation :: Documentation -> Data.XML.Types.Element
-renderDocumentation _v = XSD.Helpers.wrapElement "documentation" []
-instance XSD.Helpers.XSDParseable Documentation
-    where {parseXML = parseDocumentation;
-           renderXML = renderDocumentation}
-data Annotation
-    = Annotation {annotationId :: (Maybe T.Text),
-                  annotationAppinfo :: (Maybe Appinfo),
-                  annotationDocumentation :: (Maybe Documentation)}
+data Schema
+    = Schema {schemaTargetNamespace :: (Maybe T.Text),
+              schemaVersion :: (Maybe T.Text),
+              schemaFinalDefault :: (Maybe T.Text),
+              schemaBlockDefault :: (Maybe T.Text),
+              schemaAttributeFormDefault :: (Maybe T.Text),
+              schemaElementFormDefault :: (Maybe T.Text),
+              schemaDefaultAttributes :: (Maybe T.Text),
+              schemaXpathDefaultNamespace :: (Maybe T.Text),
+              schemaId :: (Maybe T.Text),
+              schema :: (Maybe T.Text),
+              schemaIncludes :: [Include],
+              schemaImports :: [Import],
+              schemaRedefines :: [Redefine],
+              schemaOverrides :: [Override],
+              schemaAnnotations :: [Annotation],
+              schemaDefaultOpenContent :: DefaultOpenContent,
+              schemaSimpleTypes :: [SimpleType],
+              schemaComplexTypes :: [ComplexType],
+              schemaGroups :: [Group],
+              schemaAttributeGroups :: [AttributeGroup],
+              schemaElements :: [Element],
+              schemaAttributes :: [Attribute],
+              schemaNotations :: [Notation]}
     deriving (Show, Eq)
-parseAnnotation :: Data.XML.Types.Element ->
-                   XSD.Helpers.Validation Annotation
-parseAnnotation el = XSD.Helpers.parseSequenceChildren "annotation" el (((Annotation <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqOptionalComplex "appinfo" parseAppinfo) <*> XSD.Helpers.seqOptionalComplex "documentation" parseDocumentation)
-renderAnnotation :: Annotation -> Data.XML.Types.Element
-renderAnnotation v = XSD.Helpers.wrapElementAttrs "annotation" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (annotationId v)]) (concat [maybe [] (\x -> [renderAppinfo x]) (annotationAppinfo v),
-                                                                                                                                                 maybe [] (\x -> [renderDocumentation x]) (annotationDocumentation v)])
-instance XSD.Helpers.XSDParseable Annotation
-    where {parseXML = parseAnnotation; renderXML = renderAnnotation}
-data Include
-    = Include {includeId :: (Maybe T.Text),
-               includeSchemaLocation :: T.Text,
-               includeAnnotation :: Annotation}
-    deriving (Show, Eq)
-parseInclude :: Data.XML.Types.Element ->
-                XSD.Helpers.Validation Include
-parseInclude el = XSD.Helpers.parseSequenceChildren "include" el (((Include <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "schemaLocation" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
-renderInclude :: Include -> Data.XML.Types.Element
-renderInclude v = XSD.Helpers.wrapElementAttrs "include" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (includeId v),
-                                                                  [XSD.Helpers.mkAttr "schemaLocation" (includeSchemaLocation v)]]) [renderAnnotation (includeAnnotation v)]
-instance XSD.Helpers.XSDParseable Include
-    where {parseXML = parseInclude; renderXML = renderInclude}
-data Import
-    = Import {importId :: (Maybe T.Text),
-              importNamespace :: (Maybe T.Text),
-              importSchemaLocation :: (Maybe T.Text),
-              importAnnotation :: Annotation}
-    deriving (Show, Eq)
-parseImport :: Data.XML.Types.Element ->
-               XSD.Helpers.Validation Import
-parseImport el = XSD.Helpers.parseSequenceChildren "import" el ((((Import <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "namespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "schemaLocation" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
-renderImport :: Import -> Data.XML.Types.Element
-renderImport v = XSD.Helpers.wrapElementAttrs "import" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (importId v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "namespace" x]) (importNamespace v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "schemaLocation" x]) (importSchemaLocation v)]) [renderAnnotation (importAnnotation v)]
-instance XSD.Helpers.XSDParseable Import
-    where {parseXML = parseImport; renderXML = renderImport}
-data Restriction
-    = Restriction {restrictionId :: (Maybe T.Text),
-                   restrictionBase :: (Maybe T.Text),
-                   restrictionSimpleType :: (Maybe T.Text),
-                   restrictionFacet :: (Maybe T.Text)}
-    deriving (Show, Eq)
-parseRestriction :: Data.XML.Types.Element ->
-                    XSD.Helpers.Validation Restriction
-parseRestriction el = XSD.Helpers.parseSequenceChildren "restriction" el ((((Restriction <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "base" el)) <*> XSD.Helpers.seqOptional "simpleType" Just) <*> XSD.Helpers.seqOptional "facet" Just)
-renderRestriction :: Restriction -> Data.XML.Types.Element
-renderRestriction v = XSD.Helpers.wrapElementAttrs "restriction" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (restrictionId v),
-                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "base" x]) (restrictionBase v)]) (concat [maybe [] (\x -> [XSD.Helpers.textElement "simpleType" x]) (restrictionSimpleType v),
-                                                                                                                                                        maybe [] (\x -> [XSD.Helpers.textElement "facet" x]) (restrictionFacet v)])
-instance XSD.Helpers.XSDParseable Restriction
-    where {parseXML = parseRestriction; renderXML = renderRestriction}
-data List
-    = List {listId :: (Maybe T.Text),
-            listItemType :: (Maybe T.Text),
-            listSimpleType :: (Maybe T.Text)}
-    deriving (Show, Eq)
-parseList :: Data.XML.Types.Element -> XSD.Helpers.Validation List
-parseList el = XSD.Helpers.parseSequenceChildren "list" el (((List <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "itemType" el)) <*> XSD.Helpers.seqOptional "simpleType" Just)
-renderList :: List -> Data.XML.Types.Element
-renderList v = XSD.Helpers.wrapElementAttrs "list" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (listId v),
-                                                            maybe [] (\x -> [XSD.Helpers.mkAttr "itemType" x]) (listItemType v)]) (concat [maybe [] (\x -> [XSD.Helpers.textElement "simpleType" x]) (listSimpleType v)])
-instance XSD.Helpers.XSDParseable List
-    where {parseXML = parseList; renderXML = renderList}
-data Union
-    = Union {unionId :: (Maybe T.Text),
-             unionMemberTypes :: (Maybe T.Text),
-             unionSimpleTypes :: [T.Text]}
-    deriving (Show, Eq)
-parseUnion :: Data.XML.Types.Element ->
-              XSD.Helpers.Validation Union
-parseUnion el = XSD.Helpers.parseSequenceChildren "union" el (((Union <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "memberTypes" el)) <*> XSD.Helpers.seqOptionalList "simpleType" Just)
-renderUnion :: Union -> Data.XML.Types.Element
-renderUnion v = XSD.Helpers.wrapElementAttrs "union" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (unionId v),
-                                                              maybe [] (\x -> [XSD.Helpers.mkAttr "memberTypes" x]) (unionMemberTypes v)]) (concat [map (\x -> XSD.Helpers.textElement "simpleType" x) (unionSimpleTypes v)])
-instance XSD.Helpers.XSDParseable Union
-    where {parseXML = parseUnion; renderXML = renderUnion}
-data SimpleType
-    = SimpleType {simpleTypeName :: T.Text,
-                  simpleTypeAnnotation :: Annotation,
-                  simpleTypeRestriction :: (Maybe Restriction),
-                  simpleTypeList :: (Maybe List),
-                  simpleTypeUnion :: (Maybe Union)}
-    deriving (Show, Eq)
-parseSimpleType :: Data.XML.Types.Element ->
-                   XSD.Helpers.Validation SimpleType
-parseSimpleType el = XSD.Helpers.parseSequenceChildren "simpleType" el (((((SimpleType <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "restriction" parseRestriction) <*> XSD.Helpers.seqOptionalComplex "list" parseList) <*> XSD.Helpers.seqOptionalComplex "union" parseUnion)
-renderSimpleType :: SimpleType -> Data.XML.Types.Element
-renderSimpleType v = XSD.Helpers.wrapElementAttrs "simpleType" [XSD.Helpers.mkAttr "name" (simpleTypeName v)] (concat [[renderAnnotation (simpleTypeAnnotation v)],
-                                                                                                                       maybe [] (\x -> [renderRestriction x]) (simpleTypeRestriction v),
-                                                                                                                       maybe [] (\x -> [renderList x]) (simpleTypeList v),
-                                                                                                                       maybe [] (\x -> [renderUnion x]) (simpleTypeUnion v)])
-instance XSD.Helpers.XSDParseable SimpleType
-    where {parseXML = parseSimpleType; renderXML = renderSimpleType}
-data Attribute
-    = Attribute {attributeId :: (Maybe T.Text),
-                 attributeType :: (Maybe T.Text),
-                 attributeUse :: (Maybe T.Text),
-                 attributeDefault :: (Maybe T.Text),
-                 attributeFixed :: (Maybe T.Text),
-                 attributeForm :: (Maybe T.Text),
-                 attributeTargetNamespace :: (Maybe T.Text),
-                 attributeInheritable :: (Maybe Bool),
-                 attributeName :: (Maybe T.Text),
-                 attributeRef :: (Maybe T.Text),
-                 attributeSimpleType :: (Maybe SimpleType)}
-    deriving (Show, Eq)
-parseAttribute :: Data.XML.Types.Element ->
-                  XSD.Helpers.Validation Attribute
-parseAttribute el = XSD.Helpers.parseSequenceChildren "attribute" el (((((((((((Attribute <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "type" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "use" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "default" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "fixed" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "form" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "targetNamespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "inheritable" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "name" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "ref" el)) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType)
-renderAttribute :: Attribute -> Data.XML.Types.Element
-renderAttribute v = XSD.Helpers.wrapElementAttrs "attribute" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (attributeId v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "type" x]) (attributeType v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "use" x]) (attributeUse v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "default" x]) (attributeDefault v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" x]) (attributeFixed v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "form" x]) (attributeForm v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "targetNamespace" x]) (attributeTargetNamespace v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "inheritable" (XSD.Helpers.renderXsBool x)]) (attributeInheritable v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "name" x]) (attributeName v),
-                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "ref" x]) (attributeRef v)]) (concat [maybe [] (\x -> [renderSimpleType x]) (attributeSimpleType v)])
-instance XSD.Helpers.XSDParseable Attribute
-    where {parseXML = parseAttribute; renderXML = renderAttribute}
-data AttributeGroup
-    = AttributeGroup {attributeGroupRef :: T.Text,
-                      attributeGroupName :: (Maybe T.Text),
-                      attributeGroupAnnotation :: Annotation}
-    deriving (Show, Eq)
-parseAttributeGroup :: Data.XML.Types.Element ->
-                       XSD.Helpers.Validation AttributeGroup
-parseAttributeGroup el = XSD.Helpers.parseSequenceChildren "attributeGroup" el (((AttributeGroup <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "ref" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
-renderAttributeGroup :: AttributeGroup -> Data.XML.Types.Element
-renderAttributeGroup v = XSD.Helpers.wrapElementAttrs "attributeGroup" (concat [[XSD.Helpers.mkAttr "ref" (attributeGroupRef v)],
-                                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "name" x]) (attributeGroupName v)]) [renderAnnotation (attributeGroupAnnotation v)]
-instance XSD.Helpers.XSDParseable AttributeGroup
-    where {parseXML = parseAttributeGroup;
-           renderXML = renderAttributeGroup}
+parseSchema :: Data.XML.Types.Element ->
+               XSD.Helpers.Validation Schema
+parseSchema el = XSD.Helpers.parseSequenceChildren "schema" el (((((((((((((((((((((((Schema <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "targetNamespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "version" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "finalDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "blockDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "attributeFormDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "elementFormDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "defaultAttributes" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "xpathDefaultNamespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "" el)) <*> XSD.Helpers.seqOptionalListComplex "include" parseInclude) <*> XSD.Helpers.seqOptionalListComplex "import" parseImport) <*> XSD.Helpers.seqOptionalListComplex "redefine" parseRedefine) <*> XSD.Helpers.seqOptionalListComplex "override" parseOverride) <*> XSD.Helpers.seqOptionalListComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqRequiredComplex "defaultOpenContent" parseDefaultOpenContent) <*> XSD.Helpers.seqOptionalListComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalListComplex "complexType" parseComplexType) <*> XSD.Helpers.seqOptionalListComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalListComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqOptionalListComplex "element" parseElement) <*> XSD.Helpers.seqOptionalListComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalListComplex "notation" parseNotation)
+renderSchema :: Schema -> Data.XML.Types.Element
+renderSchema v = XSD.Helpers.wrapElementAttrs "schema" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "targetNamespace" x]) (schemaTargetNamespace v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "version" x]) (schemaVersion v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "finalDefault" x]) (schemaFinalDefault v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "blockDefault" x]) (schemaBlockDefault v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "attributeFormDefault" x]) (schemaAttributeFormDefault v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "elementFormDefault" x]) (schemaElementFormDefault v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "defaultAttributes" x]) (schemaDefaultAttributes v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "xpathDefaultNamespace" x]) (schemaXpathDefaultNamespace v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (schemaId v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "" x]) (schema v)]) (concat [map renderInclude (schemaIncludes v),
+                                                                                                                                 map renderImport (schemaImports v),
+                                                                                                                                 map renderRedefine (schemaRedefines v),
+                                                                                                                                 map renderOverride (schemaOverrides v),
+                                                                                                                                 map renderAnnotation (schemaAnnotations v),
+                                                                                                                                 [renderDefaultOpenContent (schemaDefaultOpenContent v)],
+                                                                                                                                 map renderSimpleType (schemaSimpleTypes v),
+                                                                                                                                 map renderComplexType (schemaComplexTypes v),
+                                                                                                                                 map renderGroup (schemaGroups v),
+                                                                                                                                 map renderAttributeGroup (schemaAttributeGroups v),
+                                                                                                                                 map renderElement (schemaElements v),
+                                                                                                                                 map renderAttribute (schemaAttributes v),
+                                                                                                                                 map renderNotation (schemaNotations v)])
+instance XSD.Helpers.XSDParseable Schema
+    where {parseXML = parseSchema; renderXML = renderSchema}
 data AnyAttribute
     = AnyAttribute {anyAttributeId :: (Maybe T.Text),
                     anyAttributeNamespace :: (Maybe T.Text),
@@ -201,24 +96,100 @@ renderAssert v = XSD.Helpers.wrapElementAttrs "assert" (concat [maybe [] (\x -> 
                                                                 maybe [] (\x -> [XSD.Helpers.mkAttr "xpathDefaultNamespace" x]) (assertXpathDefaultNamespace v)]) [renderAnnotation (assertAnnotation v)]
 instance XSD.Helpers.XSDParseable Assert
     where {parseXML = parseAssert; renderXML = renderAssert}
+data Alternative
+    = Alternative {alternativeId :: (Maybe T.Text),
+                   alternativeTest :: (Maybe T.Text),
+                   alternativeType :: (Maybe T.Text),
+                   alternativeXpathDefaultNamespace :: (Maybe T.Text),
+                   alternativeSimpleType :: (Maybe SimpleType),
+                   alternativeComplexType :: (Maybe ComplexType)}
+    deriving (Show, Eq)
+parseAlternative :: Data.XML.Types.Element ->
+                    XSD.Helpers.Validation Alternative
+parseAlternative el = XSD.Helpers.parseSequenceChildren "alternative" el ((((((Alternative <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "test" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "type" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "xpathDefaultNamespace" el)) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalComplex "complexType" parseComplexType)
+renderAlternative :: Alternative -> Data.XML.Types.Element
+renderAlternative v = XSD.Helpers.wrapElementAttrs "alternative" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (alternativeId v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "test" x]) (alternativeTest v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "type" x]) (alternativeType v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "xpathDefaultNamespace" x]) (alternativeXpathDefaultNamespace v)]) (concat [maybe [] (\x -> [renderSimpleType x]) (alternativeSimpleType v),
+                                                                                                                                                                                          maybe [] (\x -> [renderComplexType x]) (alternativeComplexType v)])
+instance XSD.Helpers.XSDParseable Alternative
+    where {parseXML = parseAlternative; renderXML = renderAlternative}
 data Extension
-    = Extension {extensionAnnotation :: Annotation,
-                 extensionAttribute :: (Maybe Attribute),
-                 extensionAttributeGroup :: (Maybe AttributeGroup),
+    = Extension {extensionId :: (Maybe T.Text),
+                 extensionBase :: T.Text,
+                 extensionOpenContent :: OpenContent,
+                 extensionGroup :: (Maybe Group),
+                 extensionAll :: (Maybe All),
+                 extensionChoice :: (Maybe Choice),
+                 extensionSequence :: (Maybe Sequence),
+                 extensionAttributes :: [Attribute],
+                 extensionAttributeGroups :: [AttributeGroup],
                  extensionAnyAttribute :: AnyAttribute,
                  extensionAsserts :: [Assert]}
     deriving (Show, Eq)
 parseExtension :: Data.XML.Types.Element ->
                   XSD.Helpers.Validation Extension
-parseExtension el = XSD.Helpers.parseSequenceChildren "extension" el (((((Extension <$> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqRequiredComplex "anyAttribute" parseAnyAttribute) <*> XSD.Helpers.seqOptionalListComplex "assert" parseAssert)
+parseExtension el = XSD.Helpers.parseSequenceChildren "extension" el (((((((((((Extension <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "base" el)) <*> XSD.Helpers.seqRequiredComplex "openContent" parseOpenContent) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalComplex "all" parseAll) <*> XSD.Helpers.seqOptionalComplex "choice" parseChoice) <*> XSD.Helpers.seqOptionalComplex "sequence" parseSequence) <*> XSD.Helpers.seqOptionalListComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalListComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqRequiredComplex "anyAttribute" parseAnyAttribute) <*> XSD.Helpers.seqOptionalListComplex "assert" parseAssert)
 renderExtension :: Extension -> Data.XML.Types.Element
-renderExtension v = XSD.Helpers.wrapElement "extension" (concat [[renderAnnotation (extensionAnnotation v)],
-                                                                 maybe [] (\x -> [renderAttribute x]) (extensionAttribute v),
-                                                                 maybe [] (\x -> [renderAttributeGroup x]) (extensionAttributeGroup v),
-                                                                 [renderAnyAttribute (extensionAnyAttribute v)],
-                                                                 map renderAssert (extensionAsserts v)])
+renderExtension v = XSD.Helpers.wrapElementAttrs "extension" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (extensionId v),
+                                                                      [XSD.Helpers.mkAttr "base" (extensionBase v)]]) (concat [[renderOpenContent (extensionOpenContent v)],
+                                                                                                                               maybe [] (\x -> [renderGroup x]) (extensionGroup v),
+                                                                                                                               maybe [] (\x -> [renderAll x]) (extensionAll v),
+                                                                                                                               maybe [] (\x -> [renderChoice x]) (extensionChoice v),
+                                                                                                                               maybe [] (\x -> [renderSequence x]) (extensionSequence v),
+                                                                                                                               map renderAttribute (extensionAttributes v),
+                                                                                                                               map renderAttributeGroup (extensionAttributeGroups v),
+                                                                                                                               [renderAnyAttribute (extensionAnyAttribute v)],
+                                                                                                                               map renderAssert (extensionAsserts v)])
 instance XSD.Helpers.XSDParseable Extension
     where {parseXML = parseExtension; renderXML = renderExtension}
+data ComplexContent
+    = ComplexContent {complexContentId :: (Maybe T.Text),
+                      complexContentMixed :: (Maybe Bool),
+                      complexContentRestriction :: (Maybe Restriction),
+                      complexContentExtension :: (Maybe Extension)}
+    deriving (Show, Eq)
+parseComplexContent :: Data.XML.Types.Element ->
+                       XSD.Helpers.Validation ComplexContent
+parseComplexContent el = XSD.Helpers.parseSequenceChildren "complexContent" el ((((ComplexContent <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "mixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqOptionalComplex "restriction" parseRestriction) <*> XSD.Helpers.seqOptionalComplex "extension" parseExtension)
+renderComplexContent :: ComplexContent -> Data.XML.Types.Element
+renderComplexContent v = XSD.Helpers.wrapElementAttrs "complexContent" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (complexContentId v),
+                                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "mixed" (XSD.Helpers.renderXsBool x)]) (complexContentMixed v)]) (concat [maybe [] (\x -> [renderRestriction x]) (complexContentRestriction v),
+                                                                                                                                                                                              maybe [] (\x -> [renderExtension x]) (complexContentExtension v)])
+instance XSD.Helpers.XSDParseable ComplexContent
+    where {parseXML = parseComplexContent;
+           renderXML = renderComplexContent}
+data OpenContent
+    = OpenContent {openContentId :: (Maybe T.Text),
+                   openContentMode :: (Maybe T.Text),
+                   openContentAny :: (Maybe Any)}
+    deriving (Show, Eq)
+parseOpenContent :: Data.XML.Types.Element ->
+                    XSD.Helpers.Validation OpenContent
+parseOpenContent el = XSD.Helpers.parseSequenceChildren "openContent" el (((OpenContent <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "mode" el)) <*> XSD.Helpers.seqOptionalComplex "any" parseAny)
+renderOpenContent :: OpenContent -> Data.XML.Types.Element
+renderOpenContent v = XSD.Helpers.wrapElementAttrs "openContent" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (openContentId v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "mode" x]) (openContentMode v)]) (concat [maybe [] (\x -> [renderAny x]) (openContentAny v)])
+instance XSD.Helpers.XSDParseable OpenContent
+    where {parseXML = parseOpenContent; renderXML = renderOpenContent}
+data DefaultOpenContent
+    = DefaultOpenContent {defaultOpenContentId :: (Maybe T.Text),
+                          defaultOpenContentAppliesToEmpty :: (Maybe Bool),
+                          defaultOpenContentMode :: (Maybe T.Text),
+                          defaultOpenContentAny :: Any}
+    deriving (Show, Eq)
+parseDefaultOpenContent :: Data.XML.Types.Element ->
+                           XSD.Helpers.Validation DefaultOpenContent
+parseDefaultOpenContent el = XSD.Helpers.parseSequenceChildren "defaultOpenContent" el ((((DefaultOpenContent <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "appliesToEmpty" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "mode" el)) <*> XSD.Helpers.seqRequiredComplex "any" parseAny)
+renderDefaultOpenContent :: DefaultOpenContent ->
+                            Data.XML.Types.Element
+renderDefaultOpenContent v = XSD.Helpers.wrapElementAttrs "defaultOpenContent" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (defaultOpenContentId v),
+                                                                                        maybe [] (\x -> [XSD.Helpers.mkAttr "appliesToEmpty" (XSD.Helpers.renderXsBool x)]) (defaultOpenContentAppliesToEmpty v),
+                                                                                        maybe [] (\x -> [XSD.Helpers.mkAttr "mode" x]) (defaultOpenContentMode v)]) [renderAny (defaultOpenContentAny v)]
+instance XSD.Helpers.XSDParseable DefaultOpenContent
+    where {parseXML = parseDefaultOpenContent;
+           renderXML = renderDefaultOpenContent}
 data SimpleContent
     = SimpleContent {simpleContentId :: (Maybe T.Text),
                      simpleContentRestriction :: (Maybe Restriction),
@@ -233,67 +204,322 @@ renderSimpleContent v = XSD.Helpers.wrapElementAttrs "simpleContent" (concat [ma
 instance XSD.Helpers.XSDParseable SimpleContent
     where {parseXML = parseSimpleContent;
            renderXML = renderSimpleContent}
+data ComplexType
+    = ComplexType {complexTypeId :: (Maybe T.Text),
+                   complexTypeMixed :: (Maybe Bool),
+                   complexTypeAbstract :: (Maybe Bool),
+                   complexTypeFinal :: (Maybe T.Text),
+                   complexTypeBlock :: (Maybe T.Text),
+                   complexTypeDefaultAttributesApply :: (Maybe Bool),
+                   complexTypeName :: T.Text,
+                   complexTypeAnnotation :: Annotation,
+                   complexTypeSimpleContent :: (Maybe SimpleContent),
+                   complexTypeComplexContent :: (Maybe ComplexContent),
+                   complexTypeOpenContent :: (Maybe OpenContent),
+                   complexTypeGroup :: (Maybe Group),
+                   complexTypeAll :: (Maybe All),
+                   complexTypeChoice :: (Maybe Choice),
+                   complexTypeSequence :: (Maybe Sequence),
+                   complexTypeAttributes :: [Attribute],
+                   complexTypeAttributeGroups :: [AttributeGroup],
+                   complexTypeAnyAttribute :: (Maybe AnyAttribute),
+                   complexTypeAsserts :: [Assert]}
+    deriving (Show, Eq)
+parseComplexType :: Data.XML.Types.Element ->
+                    XSD.Helpers.Validation ComplexType
+parseComplexType el = XSD.Helpers.parseSequenceChildren "complexType" el (((((((((((((((((((ComplexType <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "mixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "abstract" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "final" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "block" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "defaultAttributesApply" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "simpleContent" parseSimpleContent) <*> XSD.Helpers.seqOptionalComplex "complexContent" parseComplexContent) <*> XSD.Helpers.seqOptionalComplex "openContent" parseOpenContent) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalComplex "all" parseAll) <*> XSD.Helpers.seqOptionalComplex "choice" parseChoice) <*> XSD.Helpers.seqOptionalComplex "sequence" parseSequence) <*> XSD.Helpers.seqOptionalListComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalListComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqOptionalComplex "anyAttribute" parseAnyAttribute) <*> XSD.Helpers.seqOptionalListComplex "assert" parseAssert)
+renderComplexType :: ComplexType -> Data.XML.Types.Element
+renderComplexType v = XSD.Helpers.wrapElementAttrs "complexType" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (complexTypeId v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "mixed" (XSD.Helpers.renderXsBool x)]) (complexTypeMixed v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "abstract" (XSD.Helpers.renderXsBool x)]) (complexTypeAbstract v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "final" x]) (complexTypeFinal v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "block" x]) (complexTypeBlock v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "defaultAttributesApply" (XSD.Helpers.renderXsBool x)]) (complexTypeDefaultAttributesApply v),
+                                                                          [XSD.Helpers.mkAttr "name" (complexTypeName v)]]) (concat [[renderAnnotation (complexTypeAnnotation v)],
+                                                                                                                                     maybe [] (\x -> [renderSimpleContent x]) (complexTypeSimpleContent v),
+                                                                                                                                     maybe [] (\x -> [renderComplexContent x]) (complexTypeComplexContent v),
+                                                                                                                                     maybe [] (\x -> [renderOpenContent x]) (complexTypeOpenContent v),
+                                                                                                                                     maybe [] (\x -> [renderGroup x]) (complexTypeGroup v),
+                                                                                                                                     maybe [] (\x -> [renderAll x]) (complexTypeAll v),
+                                                                                                                                     maybe [] (\x -> [renderChoice x]) (complexTypeChoice v),
+                                                                                                                                     maybe [] (\x -> [renderSequence x]) (complexTypeSequence v),
+                                                                                                                                     map renderAttribute (complexTypeAttributes v),
+                                                                                                                                     map renderAttributeGroup (complexTypeAttributeGroups v),
+                                                                                                                                     maybe [] (\x -> [renderAnyAttribute x]) (complexTypeAnyAttribute v),
+                                                                                                                                     map renderAssert (complexTypeAsserts v)])
+instance XSD.Helpers.XSDParseable ComplexType
+    where {parseXML = parseComplexType; renderXML = renderComplexType}
+data Element
+    = Element {elementId :: (Maybe T.Text),
+               elementType :: (Maybe T.Text),
+               elementSubstitutionGroup :: (Maybe T.Text),
+               elementDefault :: (Maybe T.Text),
+               elementFixed :: (Maybe T.Text),
+               elementNillable :: (Maybe Bool),
+               elementAbstract :: (Maybe Bool),
+               elementFinal :: (Maybe T.Text),
+               elementBlock :: (Maybe T.Text),
+               elementName :: T.Text,
+               elementAnnotation :: Annotation,
+               elementSimpleType :: (Maybe SimpleType),
+               elementComplexType :: (Maybe ComplexType),
+               elementAlternatives :: [Alternative],
+               elementUniques :: [Unique],
+               elementKeys :: [Key],
+               elementKeyrefs :: [Keyref]}
+    deriving (Show, Eq)
+parseElement :: Data.XML.Types.Element ->
+                XSD.Helpers.Validation Element
+parseElement el = XSD.Helpers.parseSequenceChildren "element" el (((((((((((((((((Element <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "type" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "substitutionGroup" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "default" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "fixed" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "nillable" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "abstract" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "final" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "block" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalComplex "complexType" parseComplexType) <*> XSD.Helpers.seqOptionalListComplex "alternative" parseAlternative) <*> XSD.Helpers.seqOptionalListComplex "unique" parseUnique) <*> XSD.Helpers.seqOptionalListComplex "key" parseKey) <*> XSD.Helpers.seqOptionalListComplex "keyref" parseKeyref)
+renderElement :: Element -> Data.XML.Types.Element
+renderElement v = XSD.Helpers.wrapElementAttrs "element" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (elementId v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "type" x]) (elementType v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "substitutionGroup" x]) (elementSubstitutionGroup v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "default" x]) (elementDefault v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" x]) (elementFixed v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "nillable" (XSD.Helpers.renderXsBool x)]) (elementNillable v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "abstract" (XSD.Helpers.renderXsBool x)]) (elementAbstract v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "final" x]) (elementFinal v),
+                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "block" x]) (elementBlock v),
+                                                                  [XSD.Helpers.mkAttr "name" (elementName v)]]) (concat [[renderAnnotation (elementAnnotation v)],
+                                                                                                                         maybe [] (\x -> [renderSimpleType x]) (elementSimpleType v),
+                                                                                                                         maybe [] (\x -> [renderComplexType x]) (elementComplexType v),
+                                                                                                                         map renderAlternative (elementAlternatives v),
+                                                                                                                         map renderUnique (elementUniques v),
+                                                                                                                         map renderKey (elementKeys v),
+                                                                                                                         map renderKeyref (elementKeyrefs v)])
+instance XSD.Helpers.XSDParseable Element
+    where {parseXML = parseElement; renderXML = renderElement}
+data All
+    = All {allId :: (Maybe T.Text),
+           allMinOccurs :: (Maybe T.Text),
+           allMaxOccurs :: (Maybe T.Text),
+           allAnnotation :: Annotation,
+           allElements :: [Element],
+           allAnys :: [Any],
+           allGroups :: [Group]}
+    deriving (Show, Eq)
+parseAll :: Data.XML.Types.Element -> XSD.Helpers.Validation All
+parseAll el = XSD.Helpers.parseSequenceChildren "all" el (((((((All <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "minOccurs" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "maxOccurs" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalListComplex "element" parseElement) <*> XSD.Helpers.seqOptionalListComplex "any" parseAny) <*> XSD.Helpers.seqOptionalListComplex "group" parseGroup)
+renderAll :: All -> Data.XML.Types.Element
+renderAll v = XSD.Helpers.wrapElementAttrs "all" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (allId v),
+                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "minOccurs" x]) (allMinOccurs v),
+                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "maxOccurs" x]) (allMaxOccurs v)]) (concat [[renderAnnotation (allAnnotation v)],
+                                                                                                                                          map renderElement (allElements v),
+                                                                                                                                          map renderAny (allAnys v),
+                                                                                                                                          map renderGroup (allGroups v)])
+instance XSD.Helpers.XSDParseable All
+    where {parseXML = parseAll; renderXML = renderAll}
+data Choice
+    = Choice {choiceId :: (Maybe T.Text),
+              choiceMinOccurs :: (Maybe T.Text),
+              choiceMaxOccurs :: (Maybe T.Text),
+              choiceAnnotation :: Annotation,
+              choiceElements :: [Element],
+              choiceGroups :: [Group],
+              choiceChoices :: [Choice],
+              choiceSequences :: [Sequence],
+              choiceAnys :: [Any]}
+    deriving (Show, Eq)
+parseChoice :: Data.XML.Types.Element ->
+               XSD.Helpers.Validation Choice
+parseChoice el = XSD.Helpers.parseSequenceChildren "choice" el (((((((((Choice <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "minOccurs" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "maxOccurs" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalListComplex "element" parseElement) <*> XSD.Helpers.seqOptionalListComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalListComplex "choice" parseChoice) <*> XSD.Helpers.seqOptionalListComplex "sequence" parseSequence) <*> XSD.Helpers.seqOptionalListComplex "any" parseAny)
+renderChoice :: Choice -> Data.XML.Types.Element
+renderChoice v = XSD.Helpers.wrapElementAttrs "choice" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (choiceId v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "minOccurs" x]) (choiceMinOccurs v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "maxOccurs" x]) (choiceMaxOccurs v)]) (concat [[renderAnnotation (choiceAnnotation v)],
+                                                                                                                                                   map renderElement (choiceElements v),
+                                                                                                                                                   map renderGroup (choiceGroups v),
+                                                                                                                                                   map renderChoice (choiceChoices v),
+                                                                                                                                                   map renderSequence (choiceSequences v),
+                                                                                                                                                   map renderAny (choiceAnys v)])
+instance XSD.Helpers.XSDParseable Choice
+    where {parseXML = parseChoice; renderXML = renderChoice}
+data Sequence
+    = Sequence {sequenceId :: (Maybe T.Text),
+                sequenceMinOccurs :: (Maybe T.Text),
+                sequenceMaxOccurs :: (Maybe T.Text),
+                sequenceAnnotation :: Annotation,
+                sequenceElements :: [Element],
+                sequenceGroups :: [Group],
+                sequenceChoices :: [Choice],
+                sequenceSequences :: [Sequence],
+                sequenceAnys :: [Any]}
+    deriving (Show, Eq)
+parseSequence :: Data.XML.Types.Element ->
+                 XSD.Helpers.Validation Sequence
+parseSequence el = XSD.Helpers.parseSequenceChildren "sequence" el (((((((((Sequence <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "minOccurs" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "maxOccurs" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalListComplex "element" parseElement) <*> XSD.Helpers.seqOptionalListComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalListComplex "choice" parseChoice) <*> XSD.Helpers.seqOptionalListComplex "sequence" parseSequence) <*> XSD.Helpers.seqOptionalListComplex "any" parseAny)
+renderSequence :: Sequence -> Data.XML.Types.Element
+renderSequence v = XSD.Helpers.wrapElementAttrs "sequence" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (sequenceId v),
+                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "minOccurs" x]) (sequenceMinOccurs v),
+                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "maxOccurs" x]) (sequenceMaxOccurs v)]) (concat [[renderAnnotation (sequenceAnnotation v)],
+                                                                                                                                                         map renderElement (sequenceElements v),
+                                                                                                                                                         map renderGroup (sequenceGroups v),
+                                                                                                                                                         map renderChoice (sequenceChoices v),
+                                                                                                                                                         map renderSequence (sequenceSequences v),
+                                                                                                                                                         map renderAny (sequenceAnys v)])
+instance XSD.Helpers.XSDParseable Sequence
+    where {parseXML = parseSequence; renderXML = renderSequence}
+data Group
+    = Group {groupId :: (Maybe T.Text),
+             groupName :: T.Text,
+             groupAnnotation :: Annotation,
+             groupAll :: (Maybe All),
+             groupChoice :: (Maybe Choice),
+             groupSequence :: (Maybe Sequence)}
+    deriving (Show, Eq)
+parseGroup :: Data.XML.Types.Element ->
+              XSD.Helpers.Validation Group
+parseGroup el = XSD.Helpers.parseSequenceChildren "group" el ((((((Group <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "all" parseAll) <*> XSD.Helpers.seqOptionalComplex "choice" parseChoice) <*> XSD.Helpers.seqOptionalComplex "sequence" parseSequence)
+renderGroup :: Group -> Data.XML.Types.Element
+renderGroup v = XSD.Helpers.wrapElementAttrs "group" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (groupId v),
+                                                              [XSD.Helpers.mkAttr "name" (groupName v)]]) (concat [[renderAnnotation (groupAnnotation v)],
+                                                                                                                   maybe [] (\x -> [renderAll x]) (groupAll v),
+                                                                                                                   maybe [] (\x -> [renderChoice x]) (groupChoice v),
+                                                                                                                   maybe [] (\x -> [renderSequence x]) (groupSequence v)])
+instance XSD.Helpers.XSDParseable Group
+    where {parseXML = parseGroup; renderXML = renderGroup}
 data Any
     = Any {anyId :: (Maybe T.Text),
            anyNamespace :: (Maybe T.Text),
            anyNotNamespace :: (Maybe T.Text),
            anyProcessContents :: (Maybe T.Text),
+           anyNotQName :: (Maybe T.Text),
+           anyMinOccurs :: (Maybe T.Text),
+           anyMaxOccurs :: (Maybe T.Text),
            anyAnnotation :: Annotation}
     deriving (Show, Eq)
 parseAny :: Data.XML.Types.Element -> XSD.Helpers.Validation Any
-parseAny el = XSD.Helpers.parseSequenceChildren "any" el (((((Any <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "namespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "notNamespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "processContents" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseAny el = XSD.Helpers.parseSequenceChildren "any" el ((((((((Any <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "namespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "notNamespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "processContents" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "notQName" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "minOccurs" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "maxOccurs" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderAny :: Any -> Data.XML.Types.Element
 renderAny v = XSD.Helpers.wrapElementAttrs "any" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (anyId v),
                                                           maybe [] (\x -> [XSD.Helpers.mkAttr "namespace" x]) (anyNamespace v),
                                                           maybe [] (\x -> [XSD.Helpers.mkAttr "notNamespace" x]) (anyNotNamespace v),
-                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "processContents" x]) (anyProcessContents v)]) [renderAnnotation (anyAnnotation v)]
+                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "processContents" x]) (anyProcessContents v),
+                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "notQName" x]) (anyNotQName v),
+                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "minOccurs" x]) (anyMinOccurs v),
+                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "maxOccurs" x]) (anyMaxOccurs v)]) [renderAnnotation (anyAnnotation v)]
 instance XSD.Helpers.XSDParseable Any
     where {parseXML = parseAny; renderXML = renderAny}
-data OpenContent
-    = OpenContent {openContentId :: (Maybe T.Text),
-                   openContentMode :: (Maybe T.Text),
-                   openContentAny :: (Maybe Any)}
+data Attribute
+    = Attribute {attributeId :: (Maybe T.Text),
+                 attributeType :: (Maybe T.Text),
+                 attributeDefault :: (Maybe T.Text),
+                 attributeFixed :: (Maybe T.Text),
+                 attributeName :: T.Text,
+                 attributeInheritable :: (Maybe Bool),
+                 attributeAnnotation :: Annotation,
+                 attributeSimpleType :: (Maybe SimpleType)}
     deriving (Show, Eq)
-parseOpenContent :: Data.XML.Types.Element ->
-                    XSD.Helpers.Validation OpenContent
-parseOpenContent el = XSD.Helpers.parseSequenceChildren "openContent" el (((OpenContent <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "mode" el)) <*> XSD.Helpers.seqOptionalComplex "any" parseAny)
-renderOpenContent :: OpenContent -> Data.XML.Types.Element
-renderOpenContent v = XSD.Helpers.wrapElementAttrs "openContent" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (openContentId v),
-                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "mode" x]) (openContentMode v)]) (concat [maybe [] (\x -> [renderAny x]) (openContentAny v)])
-instance XSD.Helpers.XSDParseable OpenContent
-    where {parseXML = parseOpenContent; renderXML = renderOpenContent}
-data Group
-    = Group {groupRef :: T.Text,
-             groupName :: (Maybe T.Text),
-             groupAnnotation :: Annotation}
+parseAttribute :: Data.XML.Types.Element ->
+                  XSD.Helpers.Validation Attribute
+parseAttribute el = XSD.Helpers.parseSequenceChildren "attribute" el ((((((((Attribute <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "type" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "default" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "fixed" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "inheritable" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType)
+renderAttribute :: Attribute -> Data.XML.Types.Element
+renderAttribute v = XSD.Helpers.wrapElementAttrs "attribute" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (attributeId v),
+                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "type" x]) (attributeType v),
+                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "default" x]) (attributeDefault v),
+                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" x]) (attributeFixed v),
+                                                                      [XSD.Helpers.mkAttr "name" (attributeName v)],
+                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "inheritable" (XSD.Helpers.renderXsBool x)]) (attributeInheritable v)]) (concat [[renderAnnotation (attributeAnnotation v)],
+                                                                                                                                                                                           maybe [] (\x -> [renderSimpleType x]) (attributeSimpleType v)])
+instance XSD.Helpers.XSDParseable Attribute
+    where {parseXML = parseAttribute; renderXML = renderAttribute}
+data AttributeGroup
+    = AttributeGroup {attributeGroupId :: (Maybe T.Text),
+                      attributeGroupName :: T.Text,
+                      attributeGroupAnnotation :: Annotation,
+                      attributeGroupAttributes :: [Attribute],
+                      attributeGroupAttributeGroups :: [AttributeGroup],
+                      attributeGroupAnyAttribute :: AnyAttribute}
     deriving (Show, Eq)
-parseGroup :: Data.XML.Types.Element ->
-              XSD.Helpers.Validation Group
-parseGroup el = XSD.Helpers.parseSequenceChildren "group" el (((Group <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "ref" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
-renderGroup :: Group -> Data.XML.Types.Element
-renderGroup v = XSD.Helpers.wrapElementAttrs "group" (concat [[XSD.Helpers.mkAttr "ref" (groupRef v)],
-                                                              maybe [] (\x -> [XSD.Helpers.mkAttr "name" x]) (groupName v)]) [renderAnnotation (groupAnnotation v)]
-instance XSD.Helpers.XSDParseable Group
-    where {parseXML = parseGroup; renderXML = renderGroup}
-data Alternative
-    = Alternative {alternativeId :: (Maybe T.Text),
-                   alternativeTest :: (Maybe T.Text),
-                   alternativeType :: (Maybe T.Text),
-                   alternativeXpathDefaultNamespace :: (Maybe T.Text),
-                   alternativeSimpleType :: (Maybe SimpleType),
-                   alternativeComplexType :: (Maybe T.Text)}
+parseAttributeGroup :: Data.XML.Types.Element ->
+                       XSD.Helpers.Validation AttributeGroup
+parseAttributeGroup el = XSD.Helpers.parseSequenceChildren "attributeGroup" el ((((((AttributeGroup <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalListComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalListComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqRequiredComplex "anyAttribute" parseAnyAttribute)
+renderAttributeGroup :: AttributeGroup -> Data.XML.Types.Element
+renderAttributeGroup v = XSD.Helpers.wrapElementAttrs "attributeGroup" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (attributeGroupId v),
+                                                                                [XSD.Helpers.mkAttr "name" (attributeGroupName v)]]) (concat [[renderAnnotation (attributeGroupAnnotation v)],
+                                                                                                                                              map renderAttribute (attributeGroupAttributes v),
+                                                                                                                                              map renderAttributeGroup (attributeGroupAttributeGroups v),
+                                                                                                                                              [renderAnyAttribute (attributeGroupAnyAttribute v)]])
+instance XSD.Helpers.XSDParseable AttributeGroup
+    where {parseXML = parseAttributeGroup;
+           renderXML = renderAttributeGroup}
+data Include
+    = Include {includeId :: (Maybe T.Text),
+               includeSchemaLocation :: T.Text,
+               includeAnnotation :: Annotation}
     deriving (Show, Eq)
-parseAlternative :: Data.XML.Types.Element ->
-                    XSD.Helpers.Validation Alternative
-parseAlternative el = XSD.Helpers.parseSequenceChildren "alternative" el ((((((Alternative <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "test" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "type" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "xpathDefaultNamespace" el)) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptional "complexType" Just)
-renderAlternative :: Alternative -> Data.XML.Types.Element
-renderAlternative v = XSD.Helpers.wrapElementAttrs "alternative" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (alternativeId v),
-                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "test" x]) (alternativeTest v),
-                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "type" x]) (alternativeType v),
-                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "xpathDefaultNamespace" x]) (alternativeXpathDefaultNamespace v)]) (concat [maybe [] (\x -> [renderSimpleType x]) (alternativeSimpleType v),
-                                                                                                                                                                                          maybe [] (\x -> [XSD.Helpers.textElement "complexType" x]) (alternativeComplexType v)])
-instance XSD.Helpers.XSDParseable Alternative
-    where {parseXML = parseAlternative; renderXML = renderAlternative}
+parseInclude :: Data.XML.Types.Element ->
+                XSD.Helpers.Validation Include
+parseInclude el = XSD.Helpers.parseSequenceChildren "include" el (((Include <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "schemaLocation" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+renderInclude :: Include -> Data.XML.Types.Element
+renderInclude v = XSD.Helpers.wrapElementAttrs "include" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (includeId v),
+                                                                  [XSD.Helpers.mkAttr "schemaLocation" (includeSchemaLocation v)]]) [renderAnnotation (includeAnnotation v)]
+instance XSD.Helpers.XSDParseable Include
+    where {parseXML = parseInclude; renderXML = renderInclude}
+data Redefine
+    = Redefine {redefineSchemaLocation :: T.Text,
+                redefineId :: (Maybe T.Text),
+                redefineAnnotations :: [Annotation],
+                redefineSimpleTypes :: [SimpleType],
+                redefineComplexTypes :: [ComplexType],
+                redefineGroups :: [Group],
+                redefineAttributeGroups :: [AttributeGroup]}
+    deriving (Show, Eq)
+parseRedefine :: Data.XML.Types.Element ->
+                 XSD.Helpers.Validation Redefine
+parseRedefine el = XSD.Helpers.parseSequenceChildren "redefine" el (((((((Redefine <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "schemaLocation" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqOptionalListComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalListComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalListComplex "complexType" parseComplexType) <*> XSD.Helpers.seqOptionalListComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalListComplex "attributeGroup" parseAttributeGroup)
+renderRedefine :: Redefine -> Data.XML.Types.Element
+renderRedefine v = XSD.Helpers.wrapElementAttrs "redefine" (concat [[XSD.Helpers.mkAttr "schemaLocation" (redefineSchemaLocation v)],
+                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (redefineId v)]) (concat [map renderAnnotation (redefineAnnotations v),
+                                                                                                                                           map renderSimpleType (redefineSimpleTypes v),
+                                                                                                                                           map renderComplexType (redefineComplexTypes v),
+                                                                                                                                           map renderGroup (redefineGroups v),
+                                                                                                                                           map renderAttributeGroup (redefineAttributeGroups v)])
+instance XSD.Helpers.XSDParseable Redefine
+    where {parseXML = parseRedefine; renderXML = renderRedefine}
+data Override
+    = Override {overrideSchemaLocation :: T.Text,
+                overrideId :: (Maybe T.Text),
+                overrideAnnotation :: Annotation,
+                overrideSimpleTypes :: [SimpleType],
+                overrideComplexTypes :: [ComplexType],
+                overrideGroups :: [Group],
+                overrideAttributeGroups :: [AttributeGroup],
+                overrideElements :: [Element],
+                overrideAttributes :: [Attribute],
+                overrideNotations :: [Notation]}
+    deriving (Show, Eq)
+parseOverride :: Data.XML.Types.Element ->
+                 XSD.Helpers.Validation Override
+parseOverride el = XSD.Helpers.parseSequenceChildren "override" el ((((((((((Override <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "schemaLocation" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalListComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalListComplex "complexType" parseComplexType) <*> XSD.Helpers.seqOptionalListComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalListComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqOptionalListComplex "element" parseElement) <*> XSD.Helpers.seqOptionalListComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalListComplex "notation" parseNotation)
+renderOverride :: Override -> Data.XML.Types.Element
+renderOverride v = XSD.Helpers.wrapElementAttrs "override" (concat [[XSD.Helpers.mkAttr "schemaLocation" (overrideSchemaLocation v)],
+                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (overrideId v)]) (concat [[renderAnnotation (overrideAnnotation v)],
+                                                                                                                                           map renderSimpleType (overrideSimpleTypes v),
+                                                                                                                                           map renderComplexType (overrideComplexTypes v),
+                                                                                                                                           map renderGroup (overrideGroups v),
+                                                                                                                                           map renderAttributeGroup (overrideAttributeGroups v),
+                                                                                                                                           map renderElement (overrideElements v),
+                                                                                                                                           map renderAttribute (overrideAttributes v),
+                                                                                                                                           map renderNotation (overrideNotations v)])
+instance XSD.Helpers.XSDParseable Override
+    where {parseXML = parseOverride; renderXML = renderOverride}
+data Import
+    = Import {importId :: (Maybe T.Text),
+              importNamespace :: (Maybe T.Text),
+              importSchemaLocation :: (Maybe T.Text),
+              importAnnotation :: Annotation}
+    deriving (Show, Eq)
+parseImport :: Data.XML.Types.Element ->
+               XSD.Helpers.Validation Import
+parseImport el = XSD.Helpers.parseSequenceChildren "import" el ((((Import <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "namespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "schemaLocation" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+renderImport :: Import -> Data.XML.Types.Element
+renderImport v = XSD.Helpers.wrapElementAttrs "import" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (importId v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "namespace" x]) (importNamespace v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "schemaLocation" x]) (importSchemaLocation v)]) [renderAnnotation (importAnnotation v)]
+instance XSD.Helpers.XSDParseable Import
+    where {parseXML = parseImport; renderXML = renderImport}
 data Selector
     = Selector {selectorId :: (Maybe T.Text),
                 selectorXpath :: T.Text,
@@ -376,167 +602,6 @@ renderKeyref v = XSD.Helpers.wrapElementAttrs "keyref" (concat [maybe [] (\x -> 
                                                                                                                                    renderField (keyrefField v)]
 instance XSD.Helpers.XSDParseable Keyref
     where {parseXML = parseKeyref; renderXML = renderKeyref}
-data Element
-    = Element {elementSubstitutionGroup :: (Maybe T.Text),
-               elementFinal :: (Maybe T.Text),
-               elementAbstract :: (Maybe T.Text),
-               elementAnnotation :: Annotation,
-               elementSimpleType :: (Maybe SimpleType),
-               elementComplexType :: (Maybe T.Text),
-               elementAlternatives :: [Alternative],
-               elementUnique :: (Maybe Unique),
-               elementKey :: (Maybe Key),
-               elementKeyref :: (Maybe Keyref)}
-    deriving (Show, Eq)
-parseElement :: Data.XML.Types.Element ->
-                XSD.Helpers.Validation Element
-parseElement el = XSD.Helpers.parseSequenceChildren "element" el ((((((((((Element <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "substitutionGroup" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "final" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "abstract" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptional "complexType" Just) <*> XSD.Helpers.seqOptionalListComplex "alternative" parseAlternative) <*> XSD.Helpers.seqOptionalComplex "unique" parseUnique) <*> XSD.Helpers.seqOptionalComplex "key" parseKey) <*> XSD.Helpers.seqOptionalComplex "keyref" parseKeyref)
-renderElement :: Element -> Data.XML.Types.Element
-renderElement v = XSD.Helpers.wrapElementAttrs "element" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "substitutionGroup" x]) (elementSubstitutionGroup v),
-                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "final" x]) (elementFinal v),
-                                                                  maybe [] (\x -> [XSD.Helpers.mkAttr "abstract" x]) (elementAbstract v)]) (concat [[renderAnnotation (elementAnnotation v)],
-                                                                                                                                                    maybe [] (\x -> [renderSimpleType x]) (elementSimpleType v),
-                                                                                                                                                    maybe [] (\x -> [XSD.Helpers.textElement "complexType" x]) (elementComplexType v),
-                                                                                                                                                    map renderAlternative (elementAlternatives v),
-                                                                                                                                                    maybe [] (\x -> [renderUnique x]) (elementUnique v),
-                                                                                                                                                    maybe [] (\x -> [renderKey x]) (elementKey v),
-                                                                                                                                                    maybe [] (\x -> [renderKeyref x]) (elementKeyref v)])
-instance XSD.Helpers.XSDParseable Element
-    where {parseXML = parseElement; renderXML = renderElement}
-data All
-    = All {allMinOccurs :: (Maybe T.Text),
-           allMaxOccurs :: (Maybe T.Text),
-           allAnnotation :: Annotation,
-           allElement :: (Maybe Element),
-           allAny :: (Maybe Any),
-           allGroup :: (Maybe Group)}
-    deriving (Show, Eq)
-parseAll :: Data.XML.Types.Element -> XSD.Helpers.Validation All
-parseAll el = XSD.Helpers.parseSequenceChildren "all" el ((((((All <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "minOccurs" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "maxOccurs" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "element" parseElement) <*> XSD.Helpers.seqOptionalComplex "any" parseAny) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup)
-renderAll :: All -> Data.XML.Types.Element
-renderAll v = XSD.Helpers.wrapElementAttrs "all" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "minOccurs" x]) (allMinOccurs v),
-                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "maxOccurs" x]) (allMaxOccurs v)]) (concat [[renderAnnotation (allAnnotation v)],
-                                                                                                                                          maybe [] (\x -> [renderElement x]) (allElement v),
-                                                                                                                                          maybe [] (\x -> [renderAny x]) (allAny v),
-                                                                                                                                          maybe [] (\x -> [renderGroup x]) (allGroup v)])
-instance XSD.Helpers.XSDParseable All
-    where {parseXML = parseAll; renderXML = renderAll}
-data Sequence
-    = Sequence {sequenceName :: (Maybe T.Text),
-                sequenceRef :: (Maybe T.Text),
-                sequenceAnnotation :: Annotation,
-                sequenceElement :: (Maybe Element),
-                sequenceGroup :: (Maybe Group),
-                sequenceChoice :: (Maybe T.Text),
-                sequenceSequence :: (Maybe T.Text),
-                sequenceAny :: (Maybe Any)}
-    deriving (Show, Eq)
-parseSequence :: Data.XML.Types.Element ->
-                 XSD.Helpers.Validation Sequence
-parseSequence el = XSD.Helpers.parseSequenceChildren "sequence" el ((((((((Sequence <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "name" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "ref" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "element" parseElement) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptional "choice" Just) <*> XSD.Helpers.seqOptional "sequence" Just) <*> XSD.Helpers.seqOptionalComplex "any" parseAny)
-renderSequence :: Sequence -> Data.XML.Types.Element
-renderSequence v = XSD.Helpers.wrapElementAttrs "sequence" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "name" x]) (sequenceName v),
-                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "ref" x]) (sequenceRef v)]) (concat [[renderAnnotation (sequenceAnnotation v)],
-                                                                                                                                             maybe [] (\x -> [renderElement x]) (sequenceElement v),
-                                                                                                                                             maybe [] (\x -> [renderGroup x]) (sequenceGroup v),
-                                                                                                                                             maybe [] (\x -> [XSD.Helpers.textElement "choice" x]) (sequenceChoice v),
-                                                                                                                                             maybe [] (\x -> [XSD.Helpers.textElement "sequence" x]) (sequenceSequence v),
-                                                                                                                                             maybe [] (\x -> [renderAny x]) (sequenceAny v)])
-instance XSD.Helpers.XSDParseable Sequence
-    where {parseXML = parseSequence; renderXML = renderSequence}
-data Choice
-    = Choice {choiceName :: (Maybe T.Text),
-              choiceRef :: (Maybe T.Text),
-              choiceAnnotation :: Annotation,
-              choiceElement :: (Maybe Element),
-              choiceGroup :: (Maybe Group),
-              choiceChoice :: (Maybe T.Text),
-              choiceSequence :: (Maybe Sequence),
-              choiceAny :: (Maybe Any)}
-    deriving (Show, Eq)
-parseChoice :: Data.XML.Types.Element ->
-               XSD.Helpers.Validation Choice
-parseChoice el = XSD.Helpers.parseSequenceChildren "choice" el ((((((((Choice <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "name" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "ref" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "element" parseElement) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptional "choice" Just) <*> XSD.Helpers.seqOptionalComplex "sequence" parseSequence) <*> XSD.Helpers.seqOptionalComplex "any" parseAny)
-renderChoice :: Choice -> Data.XML.Types.Element
-renderChoice v = XSD.Helpers.wrapElementAttrs "choice" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "name" x]) (choiceName v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "ref" x]) (choiceRef v)]) (concat [[renderAnnotation (choiceAnnotation v)],
-                                                                                                                                       maybe [] (\x -> [renderElement x]) (choiceElement v),
-                                                                                                                                       maybe [] (\x -> [renderGroup x]) (choiceGroup v),
-                                                                                                                                       maybe [] (\x -> [XSD.Helpers.textElement "choice" x]) (choiceChoice v),
-                                                                                                                                       maybe [] (\x -> [renderSequence x]) (choiceSequence v),
-                                                                                                                                       maybe [] (\x -> [renderAny x]) (choiceAny v)])
-instance XSD.Helpers.XSDParseable Choice
-    where {parseXML = parseChoice; renderXML = renderChoice}
-data ComplexContent
-    = ComplexContent {complexContentId :: (Maybe T.Text),
-                      complexContentMixed :: (Maybe Bool),
-                      complexContentRestriction :: (Maybe Restriction),
-                      complexContentExtension :: (Maybe Extension)}
-    deriving (Show, Eq)
-parseComplexContent :: Data.XML.Types.Element ->
-                       XSD.Helpers.Validation ComplexContent
-parseComplexContent el = XSD.Helpers.parseSequenceChildren "complexContent" el ((((ComplexContent <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "mixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqOptionalComplex "restriction" parseRestriction) <*> XSD.Helpers.seqOptionalComplex "extension" parseExtension)
-renderComplexContent :: ComplexContent -> Data.XML.Types.Element
-renderComplexContent v = XSD.Helpers.wrapElementAttrs "complexContent" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (complexContentId v),
-                                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "mixed" (XSD.Helpers.renderXsBool x)]) (complexContentMixed v)]) (concat [maybe [] (\x -> [renderRestriction x]) (complexContentRestriction v),
-                                                                                                                                                                                              maybe [] (\x -> [renderExtension x]) (complexContentExtension v)])
-instance XSD.Helpers.XSDParseable ComplexContent
-    where {parseXML = parseComplexContent;
-           renderXML = renderComplexContent}
-data ComplexType
-    = ComplexType {complexTypeName :: T.Text,
-                   complexTypeAnnotation :: Annotation,
-                   complexTypeSimpleContent :: (Maybe SimpleContent),
-                   complexTypeComplexContent :: (Maybe ComplexContent),
-                   complexTypeOpenContent :: (Maybe OpenContent),
-                   complexTypeGroup :: (Maybe Group),
-                   complexTypeAll :: (Maybe All),
-                   complexTypeChoice :: (Maybe Choice),
-                   complexTypeSequence :: (Maybe Sequence),
-                   complexTypeAttribute :: (Maybe Attribute),
-                   complexTypeAttributeGroup :: (Maybe AttributeGroup),
-                   complexTypeAnyAttribute :: (Maybe AnyAttribute),
-                   complexTypeAsserts :: [Assert]}
-    deriving (Show, Eq)
-parseComplexType :: Data.XML.Types.Element ->
-                    XSD.Helpers.Validation ComplexType
-parseComplexType el = XSD.Helpers.parseSequenceChildren "complexType" el (((((((((((((ComplexType <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "simpleContent" parseSimpleContent) <*> XSD.Helpers.seqOptionalComplex "complexContent" parseComplexContent) <*> XSD.Helpers.seqOptionalComplex "openContent" parseOpenContent) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalComplex "all" parseAll) <*> XSD.Helpers.seqOptionalComplex "choice" parseChoice) <*> XSD.Helpers.seqOptionalComplex "sequence" parseSequence) <*> XSD.Helpers.seqOptionalComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqOptionalComplex "anyAttribute" parseAnyAttribute) <*> XSD.Helpers.seqOptionalListComplex "assert" parseAssert)
-renderComplexType :: ComplexType -> Data.XML.Types.Element
-renderComplexType v = XSD.Helpers.wrapElementAttrs "complexType" [XSD.Helpers.mkAttr "name" (complexTypeName v)] (concat [[renderAnnotation (complexTypeAnnotation v)],
-                                                                                                                          maybe [] (\x -> [renderSimpleContent x]) (complexTypeSimpleContent v),
-                                                                                                                          maybe [] (\x -> [renderComplexContent x]) (complexTypeComplexContent v),
-                                                                                                                          maybe [] (\x -> [renderOpenContent x]) (complexTypeOpenContent v),
-                                                                                                                          maybe [] (\x -> [renderGroup x]) (complexTypeGroup v),
-                                                                                                                          maybe [] (\x -> [renderAll x]) (complexTypeAll v),
-                                                                                                                          maybe [] (\x -> [renderChoice x]) (complexTypeChoice v),
-                                                                                                                          maybe [] (\x -> [renderSequence x]) (complexTypeSequence v),
-                                                                                                                          maybe [] (\x -> [renderAttribute x]) (complexTypeAttribute v),
-                                                                                                                          maybe [] (\x -> [renderAttributeGroup x]) (complexTypeAttributeGroup v),
-                                                                                                                          maybe [] (\x -> [renderAnyAttribute x]) (complexTypeAnyAttribute v),
-                                                                                                                          map renderAssert (complexTypeAsserts v)])
-instance XSD.Helpers.XSDParseable ComplexType
-    where {parseXML = parseComplexType; renderXML = renderComplexType}
-data Redefine
-    = Redefine {redefineSchemaLocation :: T.Text,
-                redefineId :: (Maybe T.Text),
-                redefineAnnotation :: (Maybe Annotation),
-                redefineSimpleType :: (Maybe SimpleType),
-                redefineComplexType :: (Maybe ComplexType),
-                redefineGroup :: (Maybe Group),
-                redefineAttributeGroup :: (Maybe AttributeGroup)}
-    deriving (Show, Eq)
-parseRedefine :: Data.XML.Types.Element ->
-                 XSD.Helpers.Validation Redefine
-parseRedefine el = XSD.Helpers.parseSequenceChildren "redefine" el (((((((Redefine <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "schemaLocation" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqOptionalComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalComplex "complexType" parseComplexType) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalComplex "attributeGroup" parseAttributeGroup)
-renderRedefine :: Redefine -> Data.XML.Types.Element
-renderRedefine v = XSD.Helpers.wrapElementAttrs "redefine" (concat [[XSD.Helpers.mkAttr "schemaLocation" (redefineSchemaLocation v)],
-                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (redefineId v)]) (concat [maybe [] (\x -> [renderAnnotation x]) (redefineAnnotation v),
-                                                                                                                                           maybe [] (\x -> [renderSimpleType x]) (redefineSimpleType v),
-                                                                                                                                           maybe [] (\x -> [renderComplexType x]) (redefineComplexType v),
-                                                                                                                                           maybe [] (\x -> [renderGroup x]) (redefineGroup v),
-                                                                                                                                           maybe [] (\x -> [renderAttributeGroup x]) (redefineAttributeGroup v)])
-instance XSD.Helpers.XSDParseable Redefine
-    where {parseXML = parseRedefine; renderXML = renderRedefine}
 data Notation
     = Notation {notationId :: (Maybe T.Text),
                 notationName :: T.Text,
@@ -554,103 +619,63 @@ renderNotation v = XSD.Helpers.wrapElementAttrs "notation" (concat [maybe [] (\x
                                                                     maybe [] (\x -> [XSD.Helpers.mkAttr "system" x]) (notationSystem v)]) [renderAnnotation (notationAnnotation v)]
 instance XSD.Helpers.XSDParseable Notation
     where {parseXML = parseNotation; renderXML = renderNotation}
-data Override
-    = Override {overrideSchemaLocation :: T.Text,
-                overrideId :: (Maybe T.Text),
-                overrideAnnotation :: Annotation,
-                overrideSimpleType :: (Maybe SimpleType),
-                overrideComplexType :: (Maybe ComplexType),
-                overrideGroup :: (Maybe Group),
-                overrideAttributeGroup :: (Maybe AttributeGroup),
-                overrideElement :: (Maybe Element),
-                overrideAttribute :: (Maybe Attribute),
-                overrideNotation :: (Maybe Notation)}
+data Appinfo
+    = Appinfo {appinfoSource :: (Maybe T.Text)}
     deriving (Show, Eq)
-parseOverride :: Data.XML.Types.Element ->
-                 XSD.Helpers.Validation Override
-parseOverride el = XSD.Helpers.parseSequenceChildren "override" el ((((((((((Override <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "schemaLocation" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalComplex "complexType" parseComplexType) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqOptionalComplex "element" parseElement) <*> XSD.Helpers.seqOptionalComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalComplex "notation" parseNotation)
-renderOverride :: Override -> Data.XML.Types.Element
-renderOverride v = XSD.Helpers.wrapElementAttrs "override" (concat [[XSD.Helpers.mkAttr "schemaLocation" (overrideSchemaLocation v)],
-                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (overrideId v)]) (concat [[renderAnnotation (overrideAnnotation v)],
-                                                                                                                                           maybe [] (\x -> [renderSimpleType x]) (overrideSimpleType v),
-                                                                                                                                           maybe [] (\x -> [renderComplexType x]) (overrideComplexType v),
-                                                                                                                                           maybe [] (\x -> [renderGroup x]) (overrideGroup v),
-                                                                                                                                           maybe [] (\x -> [renderAttributeGroup x]) (overrideAttributeGroup v),
-                                                                                                                                           maybe [] (\x -> [renderElement x]) (overrideElement v),
-                                                                                                                                           maybe [] (\x -> [renderAttribute x]) (overrideAttribute v),
-                                                                                                                                           maybe [] (\x -> [renderNotation x]) (overrideNotation v)])
-instance XSD.Helpers.XSDParseable Override
-    where {parseXML = parseOverride; renderXML = renderOverride}
-data DefaultOpenContent
-    = DefaultOpenContent {defaultOpenContentId :: (Maybe T.Text),
-                          defaultOpenContentAppliesToEmpty :: (Maybe Bool),
-                          defaultOpenContentMode :: (Maybe T.Text),
-                          defaultOpenContentAny :: Any}
+parseAppinfo :: Data.XML.Types.Element ->
+                XSD.Helpers.Validation Appinfo
+parseAppinfo el = XSD.Helpers.parseSequenceChildren "appinfo" el (Appinfo <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "source" el))
+renderAppinfo :: Appinfo -> Data.XML.Types.Element
+renderAppinfo v = XSD.Helpers.wrapElementAttrs "appinfo" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "source" x]) (appinfoSource v)]) []
+instance XSD.Helpers.XSDParseable Appinfo
+    where {parseXML = parseAppinfo; renderXML = renderAppinfo}
+data Documentation
+    = Documentation {documentationSource :: (Maybe T.Text),
+                     documentation :: (Maybe T.Text)}
     deriving (Show, Eq)
-parseDefaultOpenContent :: Data.XML.Types.Element ->
-                           XSD.Helpers.Validation DefaultOpenContent
-parseDefaultOpenContent el = XSD.Helpers.parseSequenceChildren "defaultOpenContent" el ((((DefaultOpenContent <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "appliesToEmpty" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "mode" el)) <*> XSD.Helpers.seqRequiredComplex "any" parseAny)
-renderDefaultOpenContent :: DefaultOpenContent ->
-                            Data.XML.Types.Element
-renderDefaultOpenContent v = XSD.Helpers.wrapElementAttrs "defaultOpenContent" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (defaultOpenContentId v),
-                                                                                        maybe [] (\x -> [XSD.Helpers.mkAttr "appliesToEmpty" (XSD.Helpers.renderXsBool x)]) (defaultOpenContentAppliesToEmpty v),
-                                                                                        maybe [] (\x -> [XSD.Helpers.mkAttr "mode" x]) (defaultOpenContentMode v)]) [renderAny (defaultOpenContentAny v)]
-instance XSD.Helpers.XSDParseable DefaultOpenContent
-    where {parseXML = parseDefaultOpenContent;
-           renderXML = renderDefaultOpenContent}
-data Schema
-    = Schema {schemaTargetNamespace :: (Maybe T.Text),
-              schemaVersion :: (Maybe T.Text),
-              schemaFinalDefault :: (Maybe T.Text),
-              schemaBlockDefault :: (Maybe T.Text),
-              schemaAttributeFormDefault :: (Maybe T.Text),
-              schemaElementFormDefault :: (Maybe T.Text),
-              schemaDefaultAttributes :: (Maybe T.Text),
-              schemaXpathDefaultNamespace :: (Maybe T.Text),
-              schemaId :: (Maybe T.Text),
-              schema :: (Maybe T.Text),
-              schemaInclude :: (Maybe Include),
-              schemaImport :: (Maybe Import),
-              schemaRedefine :: (Maybe Redefine),
-              schemaOverride :: (Maybe Override),
-              schemaAnnotation :: (Maybe Annotation),
-              schemaDefaultOpenContent :: DefaultOpenContent,
-              schemaSimpleType :: (Maybe SimpleType),
-              schemaComplexType :: (Maybe ComplexType),
-              schemaGroup :: (Maybe Group),
-              schemaAttributeGroup :: (Maybe AttributeGroup),
-              schemaElement :: (Maybe Element),
-              schemaAttribute :: (Maybe Attribute),
-              schemaNotation :: (Maybe Notation)}
+parseDocumentation :: Data.XML.Types.Element ->
+                      XSD.Helpers.Validation Documentation
+parseDocumentation el = XSD.Helpers.parseSequenceChildren "documentation" el ((Documentation <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "source" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "" el))
+renderDocumentation :: Documentation -> Data.XML.Types.Element
+renderDocumentation v = XSD.Helpers.wrapElementAttrs "documentation" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "source" x]) (documentationSource v),
+                                                                              maybe [] (\x -> [XSD.Helpers.mkAttr "" x]) (documentation v)]) []
+instance XSD.Helpers.XSDParseable Documentation
+    where {parseXML = parseDocumentation;
+           renderXML = renderDocumentation}
+data Annotation
+    = Annotation {annotationId :: (Maybe T.Text),
+                  annotationAppinfos :: [Appinfo],
+                  annotationDocumentations :: [Documentation]}
     deriving (Show, Eq)
-parseSchema :: Data.XML.Types.Element ->
-               XSD.Helpers.Validation Schema
-parseSchema el = XSD.Helpers.parseSequenceChildren "schema" el (((((((((((((((((((((((Schema <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "targetNamespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "version" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "finalDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "blockDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "attributeFormDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "elementFormDefault" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "defaultAttributes" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "xpathDefaultNamespace" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "" el)) <*> XSD.Helpers.seqOptionalComplex "include" parseInclude) <*> XSD.Helpers.seqOptionalComplex "import" parseImport) <*> XSD.Helpers.seqOptionalComplex "redefine" parseRedefine) <*> XSD.Helpers.seqOptionalComplex "override" parseOverride) <*> XSD.Helpers.seqOptionalComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqRequiredComplex "defaultOpenContent" parseDefaultOpenContent) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalComplex "complexType" parseComplexType) <*> XSD.Helpers.seqOptionalComplex "group" parseGroup) <*> XSD.Helpers.seqOptionalComplex "attributeGroup" parseAttributeGroup) <*> XSD.Helpers.seqOptionalComplex "element" parseElement) <*> XSD.Helpers.seqOptionalComplex "attribute" parseAttribute) <*> XSD.Helpers.seqOptionalComplex "notation" parseNotation)
-renderSchema :: Schema -> Data.XML.Types.Element
-renderSchema v = XSD.Helpers.wrapElementAttrs "schema" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "targetNamespace" x]) (schemaTargetNamespace v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "version" x]) (schemaVersion v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "finalDefault" x]) (schemaFinalDefault v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "blockDefault" x]) (schemaBlockDefault v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "attributeFormDefault" x]) (schemaAttributeFormDefault v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "elementFormDefault" x]) (schemaElementFormDefault v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "defaultAttributes" x]) (schemaDefaultAttributes v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "xpathDefaultNamespace" x]) (schemaXpathDefaultNamespace v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (schemaId v),
-                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "" x]) (schema v)]) (concat [maybe [] (\x -> [renderInclude x]) (schemaInclude v),
-                                                                                                                                 maybe [] (\x -> [renderImport x]) (schemaImport v),
-                                                                                                                                 maybe [] (\x -> [renderRedefine x]) (schemaRedefine v),
-                                                                                                                                 maybe [] (\x -> [renderOverride x]) (schemaOverride v),
-                                                                                                                                 maybe [] (\x -> [renderAnnotation x]) (schemaAnnotation v),
-                                                                                                                                 [renderDefaultOpenContent (schemaDefaultOpenContent v)],
-                                                                                                                                 maybe [] (\x -> [renderSimpleType x]) (schemaSimpleType v),
-                                                                                                                                 maybe [] (\x -> [renderComplexType x]) (schemaComplexType v),
-                                                                                                                                 maybe [] (\x -> [renderGroup x]) (schemaGroup v),
-                                                                                                                                 maybe [] (\x -> [renderAttributeGroup x]) (schemaAttributeGroup v),
-                                                                                                                                 maybe [] (\x -> [renderElement x]) (schemaElement v),
-                                                                                                                                 maybe [] (\x -> [renderAttribute x]) (schemaAttribute v),
-                                                                                                                                 maybe [] (\x -> [renderNotation x]) (schemaNotation v)])
-instance XSD.Helpers.XSDParseable Schema
-    where {parseXML = parseSchema; renderXML = renderSchema}
+parseAnnotation :: Data.XML.Types.Element ->
+                   XSD.Helpers.Validation Annotation
+parseAnnotation el = XSD.Helpers.parseSequenceChildren "annotation" el (((Annotation <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqOptionalListComplex "appinfo" parseAppinfo) <*> XSD.Helpers.seqOptionalListComplex "documentation" parseDocumentation)
+renderAnnotation :: Annotation -> Data.XML.Types.Element
+renderAnnotation v = XSD.Helpers.wrapElementAttrs "annotation" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (annotationId v)]) (concat [map renderAppinfo (annotationAppinfos v),
+                                                                                                                                                 map renderDocumentation (annotationDocumentations v)])
+instance XSD.Helpers.XSDParseable Annotation
+    where {parseXML = parseAnnotation; renderXML = renderAnnotation}
+data SimpleType
+    = SimpleType {simpleTypeId :: (Maybe T.Text),
+                  simpleTypeFinal :: (Maybe T.Text),
+                  simpleTypeName :: T.Text,
+                  simpleTypeAnnotation :: Annotation,
+                  simpleTypeRestriction :: (Maybe Restriction),
+                  simpleTypeList :: (Maybe List),
+                  simpleTypeUnion :: (Maybe Union)}
+    deriving (Show, Eq)
+parseSimpleType :: Data.XML.Types.Element ->
+                   XSD.Helpers.Validation SimpleType
+parseSimpleType el = XSD.Helpers.parseSequenceChildren "simpleType" el (((((((SimpleType <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "final" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation) <*> XSD.Helpers.seqOptionalComplex "restriction" parseRestriction) <*> XSD.Helpers.seqOptionalComplex "list" parseList) <*> XSD.Helpers.seqOptionalComplex "union" parseUnion)
+renderSimpleType :: SimpleType -> Data.XML.Types.Element
+renderSimpleType v = XSD.Helpers.wrapElementAttrs "simpleType" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (simpleTypeId v),
+                                                                        maybe [] (\x -> [XSD.Helpers.mkAttr "final" x]) (simpleTypeFinal v),
+                                                                        [XSD.Helpers.mkAttr "name" (simpleTypeName v)]]) (concat [[renderAnnotation (simpleTypeAnnotation v)],
+                                                                                                                                  maybe [] (\x -> [renderRestriction x]) (simpleTypeRestriction v),
+                                                                                                                                  maybe [] (\x -> [renderList x]) (simpleTypeList v),
+                                                                                                                                  maybe [] (\x -> [renderUnion x]) (simpleTypeUnion v)])
+instance XSD.Helpers.XSDParseable SimpleType
+    where {parseXML = parseSimpleType; renderXML = renderSimpleType}
 newtype Facet = Facet {_content :: T.Text} deriving (Show, Eq)
 parseFacet :: Data.XML.Types.Element ->
               XSD.Helpers.Validation Facet
@@ -659,6 +684,46 @@ renderFacet :: Facet -> Data.XML.Types.Element
 renderFacet (Facet c) = XSD.Helpers.textElement "facet" c
 instance XSD.Helpers.XSDParseable Facet
     where {parseXML = parseFacet; renderXML = renderFacet}
+data Restriction
+    = Restriction {restrictionId :: (Maybe T.Text),
+                   restrictionBase :: (Maybe T.Text),
+                   restrictionSimpleType :: (Maybe SimpleType),
+                   restrictionFacets :: [T.Text]}
+    deriving (Show, Eq)
+parseRestriction :: Data.XML.Types.Element ->
+                    XSD.Helpers.Validation Restriction
+parseRestriction el = XSD.Helpers.parseSequenceChildren "restriction" el ((((Restriction <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "base" el)) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType) <*> XSD.Helpers.seqOptionalList "facet" Just)
+renderRestriction :: Restriction -> Data.XML.Types.Element
+renderRestriction v = XSD.Helpers.wrapElementAttrs "restriction" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (restrictionId v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "base" x]) (restrictionBase v)]) (concat [maybe [] (\x -> [renderSimpleType x]) (restrictionSimpleType v),
+                                                                                                                                                        map (\x -> XSD.Helpers.textElement "facet" x) (restrictionFacets v)])
+instance XSD.Helpers.XSDParseable Restriction
+    where {parseXML = parseRestriction; renderXML = renderRestriction}
+data List
+    = List {listId :: (Maybe T.Text),
+            listItemType :: (Maybe T.Text),
+            listSimpleType :: (Maybe SimpleType)}
+    deriving (Show, Eq)
+parseList :: Data.XML.Types.Element -> XSD.Helpers.Validation List
+parseList el = XSD.Helpers.parseSequenceChildren "list" el (((List <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "itemType" el)) <*> XSD.Helpers.seqOptionalComplex "simpleType" parseSimpleType)
+renderList :: List -> Data.XML.Types.Element
+renderList v = XSD.Helpers.wrapElementAttrs "list" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (listId v),
+                                                            maybe [] (\x -> [XSD.Helpers.mkAttr "itemType" x]) (listItemType v)]) (concat [maybe [] (\x -> [renderSimpleType x]) (listSimpleType v)])
+instance XSD.Helpers.XSDParseable List
+    where {parseXML = parseList; renderXML = renderList}
+data Union
+    = Union {unionId :: (Maybe T.Text),
+             unionMemberTypes :: (Maybe T.Text),
+             unionSimpleTypes :: [SimpleType]}
+    deriving (Show, Eq)
+parseUnion :: Data.XML.Types.Element ->
+              XSD.Helpers.Validation Union
+parseUnion el = XSD.Helpers.parseSequenceChildren "union" el (((Union <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "memberTypes" el)) <*> XSD.Helpers.seqOptionalListComplex "simpleType" parseSimpleType)
+renderUnion :: Union -> Data.XML.Types.Element
+renderUnion v = XSD.Helpers.wrapElementAttrs "union" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (unionId v),
+                                                              maybe [] (\x -> [XSD.Helpers.mkAttr "memberTypes" x]) (unionMemberTypes v)]) (concat [map renderSimpleType (unionSimpleTypes v)])
+instance XSD.Helpers.XSDParseable Union
+    where {parseXML = parseUnion; renderXML = renderUnion}
 data MinExclusive
     = MinExclusive {minExclusiveId :: (Maybe T.Text),
                     minExclusiveValue :: T.Text,
@@ -724,90 +789,120 @@ instance XSD.Helpers.XSDParseable MaxInclusive
     where {parseXML = parseMaxInclusive;
            renderXML = renderMaxInclusive}
 data TotalDigits
-    = TotalDigits {totalDigitsValue :: T.Text,
+    = TotalDigits {totalDigitsId :: (Maybe T.Text),
+                   totalDigitsFixed :: (Maybe Bool),
+                   totalDigitsValue :: T.Text,
                    totalDigitsAnnotation :: Annotation}
     deriving (Show, Eq)
 parseTotalDigits :: Data.XML.Types.Element ->
                     XSD.Helpers.Validation TotalDigits
-parseTotalDigits el = XSD.Helpers.parseSequenceChildren "totalDigits" el ((TotalDigits <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseTotalDigits el = XSD.Helpers.parseSequenceChildren "totalDigits" el ((((TotalDigits <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "fixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderTotalDigits :: TotalDigits -> Data.XML.Types.Element
-renderTotalDigits v = XSD.Helpers.wrapElementAttrs "totalDigits" [XSD.Helpers.mkAttr "value" (totalDigitsValue v)] [renderAnnotation (totalDigitsAnnotation v)]
+renderTotalDigits v = XSD.Helpers.wrapElementAttrs "totalDigits" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (totalDigitsId v),
+                                                                          maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" (XSD.Helpers.renderXsBool x)]) (totalDigitsFixed v),
+                                                                          [XSD.Helpers.mkAttr "value" (totalDigitsValue v)]]) [renderAnnotation (totalDigitsAnnotation v)]
 instance XSD.Helpers.XSDParseable TotalDigits
     where {parseXML = parseTotalDigits; renderXML = renderTotalDigits}
 data FractionDigits
-    = FractionDigits {fractionDigitsValue :: T.Text,
+    = FractionDigits {fractionDigitsId :: (Maybe T.Text),
+                      fractionDigitsFixed :: (Maybe Bool),
+                      fractionDigitsValue :: T.Text,
                       fractionDigitsAnnotation :: Annotation}
     deriving (Show, Eq)
 parseFractionDigits :: Data.XML.Types.Element ->
                        XSD.Helpers.Validation FractionDigits
-parseFractionDigits el = XSD.Helpers.parseSequenceChildren "fractionDigits" el ((FractionDigits <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseFractionDigits el = XSD.Helpers.parseSequenceChildren "fractionDigits" el ((((FractionDigits <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "fixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderFractionDigits :: FractionDigits -> Data.XML.Types.Element
-renderFractionDigits v = XSD.Helpers.wrapElementAttrs "fractionDigits" [XSD.Helpers.mkAttr "value" (fractionDigitsValue v)] [renderAnnotation (fractionDigitsAnnotation v)]
+renderFractionDigits v = XSD.Helpers.wrapElementAttrs "fractionDigits" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (fractionDigitsId v),
+                                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" (XSD.Helpers.renderXsBool x)]) (fractionDigitsFixed v),
+                                                                                [XSD.Helpers.mkAttr "value" (fractionDigitsValue v)]]) [renderAnnotation (fractionDigitsAnnotation v)]
 instance XSD.Helpers.XSDParseable FractionDigits
     where {parseXML = parseFractionDigits;
            renderXML = renderFractionDigits}
 data Length
-    = Length {lengthValue :: T.Text, lengthAnnotation :: Annotation}
+    = Length {lengthId :: (Maybe T.Text),
+              lengthFixed :: (Maybe Bool),
+              lengthValue :: T.Text,
+              lengthAnnotation :: Annotation}
     deriving (Show, Eq)
 parseLength :: Data.XML.Types.Element ->
                XSD.Helpers.Validation Length
-parseLength el = XSD.Helpers.parseSequenceChildren "length" el ((Length <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseLength el = XSD.Helpers.parseSequenceChildren "length" el ((((Length <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "fixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderLength :: Length -> Data.XML.Types.Element
-renderLength v = XSD.Helpers.wrapElementAttrs "length" [XSD.Helpers.mkAttr "value" (lengthValue v)] [renderAnnotation (lengthAnnotation v)]
+renderLength v = XSD.Helpers.wrapElementAttrs "length" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (lengthId v),
+                                                                maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" (XSD.Helpers.renderXsBool x)]) (lengthFixed v),
+                                                                [XSD.Helpers.mkAttr "value" (lengthValue v)]]) [renderAnnotation (lengthAnnotation v)]
 instance XSD.Helpers.XSDParseable Length
     where {parseXML = parseLength; renderXML = renderLength}
 data MinLength
-    = MinLength {minLengthValue :: T.Text,
+    = MinLength {minLengthId :: (Maybe T.Text),
+                 minLengthFixed :: (Maybe Bool),
+                 minLengthValue :: T.Text,
                  minLengthAnnotation :: Annotation}
     deriving (Show, Eq)
 parseMinLength :: Data.XML.Types.Element ->
                   XSD.Helpers.Validation MinLength
-parseMinLength el = XSD.Helpers.parseSequenceChildren "minLength" el ((MinLength <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseMinLength el = XSD.Helpers.parseSequenceChildren "minLength" el ((((MinLength <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "fixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderMinLength :: MinLength -> Data.XML.Types.Element
-renderMinLength v = XSD.Helpers.wrapElementAttrs "minLength" [XSD.Helpers.mkAttr "value" (minLengthValue v)] [renderAnnotation (minLengthAnnotation v)]
+renderMinLength v = XSD.Helpers.wrapElementAttrs "minLength" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (minLengthId v),
+                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" (XSD.Helpers.renderXsBool x)]) (minLengthFixed v),
+                                                                      [XSD.Helpers.mkAttr "value" (minLengthValue v)]]) [renderAnnotation (minLengthAnnotation v)]
 instance XSD.Helpers.XSDParseable MinLength
     where {parseXML = parseMinLength; renderXML = renderMinLength}
 data MaxLength
-    = MaxLength {maxLengthValue :: T.Text,
+    = MaxLength {maxLengthId :: (Maybe T.Text),
+                 maxLengthFixed :: (Maybe Bool),
+                 maxLengthValue :: T.Text,
                  maxLengthAnnotation :: Annotation}
     deriving (Show, Eq)
 parseMaxLength :: Data.XML.Types.Element ->
                   XSD.Helpers.Validation MaxLength
-parseMaxLength el = XSD.Helpers.parseSequenceChildren "maxLength" el ((MaxLength <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseMaxLength el = XSD.Helpers.parseSequenceChildren "maxLength" el ((((MaxLength <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "fixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderMaxLength :: MaxLength -> Data.XML.Types.Element
-renderMaxLength v = XSD.Helpers.wrapElementAttrs "maxLength" [XSD.Helpers.mkAttr "value" (maxLengthValue v)] [renderAnnotation (maxLengthAnnotation v)]
+renderMaxLength v = XSD.Helpers.wrapElementAttrs "maxLength" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (maxLengthId v),
+                                                                      maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" (XSD.Helpers.renderXsBool x)]) (maxLengthFixed v),
+                                                                      [XSD.Helpers.mkAttr "value" (maxLengthValue v)]]) [renderAnnotation (maxLengthAnnotation v)]
 instance XSD.Helpers.XSDParseable MaxLength
     where {parseXML = parseMaxLength; renderXML = renderMaxLength}
 data Enumeration
-    = Enumeration {enumerationFixed :: (Maybe T.Text),
+    = Enumeration {enumerationId :: (Maybe T.Text),
+                   enumerationValue :: T.Text,
                    enumerationAnnotation :: Annotation}
     deriving (Show, Eq)
 parseEnumeration :: Data.XML.Types.Element ->
                     XSD.Helpers.Validation Enumeration
-parseEnumeration el = XSD.Helpers.parseSequenceChildren "enumeration" el ((Enumeration <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "fixed" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseEnumeration el = XSD.Helpers.parseSequenceChildren "enumeration" el (((Enumeration <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderEnumeration :: Enumeration -> Data.XML.Types.Element
-renderEnumeration v = XSD.Helpers.wrapElementAttrs "enumeration" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" x]) (enumerationFixed v)]) [renderAnnotation (enumerationAnnotation v)]
+renderEnumeration v = XSD.Helpers.wrapElementAttrs "enumeration" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (enumerationId v),
+                                                                          [XSD.Helpers.mkAttr "value" (enumerationValue v)]]) [renderAnnotation (enumerationAnnotation v)]
 instance XSD.Helpers.XSDParseable Enumeration
     where {parseXML = parseEnumeration; renderXML = renderEnumeration}
 data WhiteSpace
-    = WhiteSpace {whiteSpaceValue :: T.Text,
+    = WhiteSpace {whiteSpaceId :: (Maybe T.Text),
+                  whiteSpaceFixed :: (Maybe Bool),
+                  whiteSpaceValue :: T.Text,
                   whiteSpaceAnnotation :: Annotation}
     deriving (Show, Eq)
 parseWhiteSpace :: Data.XML.Types.Element ->
                    XSD.Helpers.Validation WhiteSpace
-parseWhiteSpace el = XSD.Helpers.parseSequenceChildren "whiteSpace" el ((WhiteSpace <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseWhiteSpace el = XSD.Helpers.parseSequenceChildren "whiteSpace" el ((((WhiteSpace <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "fixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderWhiteSpace :: WhiteSpace -> Data.XML.Types.Element
-renderWhiteSpace v = XSD.Helpers.wrapElementAttrs "whiteSpace" [XSD.Helpers.mkAttr "value" (whiteSpaceValue v)] [renderAnnotation (whiteSpaceAnnotation v)]
+renderWhiteSpace v = XSD.Helpers.wrapElementAttrs "whiteSpace" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (whiteSpaceId v),
+                                                                        maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" (XSD.Helpers.renderXsBool x)]) (whiteSpaceFixed v),
+                                                                        [XSD.Helpers.mkAttr "value" (whiteSpaceValue v)]]) [renderAnnotation (whiteSpaceAnnotation v)]
 instance XSD.Helpers.XSDParseable WhiteSpace
     where {parseXML = parseWhiteSpace; renderXML = renderWhiteSpace}
 data Pattern
-    = Pattern {patternValue :: T.Text, patternAnnotation :: Annotation}
+    = Pattern {patternId :: (Maybe T.Text),
+               patternValue :: T.Text,
+               patternAnnotation :: Annotation}
     deriving (Show, Eq)
 parsePattern :: Data.XML.Types.Element ->
                 XSD.Helpers.Validation Pattern
-parsePattern el = XSD.Helpers.parseSequenceChildren "pattern" el ((Pattern <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parsePattern el = XSD.Helpers.parseSequenceChildren "pattern" el (((Pattern <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderPattern :: Pattern -> Data.XML.Types.Element
-renderPattern v = XSD.Helpers.wrapElementAttrs "pattern" [XSD.Helpers.mkAttr "value" (patternValue v)] [renderAnnotation (patternAnnotation v)]
+renderPattern v = XSD.Helpers.wrapElementAttrs "pattern" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (patternId v),
+                                                                  [XSD.Helpers.mkAttr "value" (patternValue v)]]) [renderAnnotation (patternAnnotation v)]
 instance XSD.Helpers.XSDParseable Pattern
     where {parseXML = parsePattern; renderXML = renderPattern}
 data Assertion
@@ -826,15 +921,19 @@ renderAssertion v = XSD.Helpers.wrapElementAttrs "assertion" (concat [maybe [] (
 instance XSD.Helpers.XSDParseable Assertion
     where {parseXML = parseAssertion; renderXML = renderAssertion}
 data ExplicitTimezone
-    = ExplicitTimezone {explicitTimezoneValue :: T.Text,
+    = ExplicitTimezone {explicitTimezoneId :: (Maybe T.Text),
+                        explicitTimezoneFixed :: (Maybe Bool),
+                        explicitTimezoneValue :: T.Text,
                         explicitTimezoneAnnotation :: Annotation}
     deriving (Show, Eq)
 parseExplicitTimezone :: Data.XML.Types.Element ->
                          XSD.Helpers.Validation ExplicitTimezone
-parseExplicitTimezone el = XSD.Helpers.parseSequenceChildren "explicitTimezone" el ((ExplicitTimezone <$> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
+parseExplicitTimezone el = XSD.Helpers.parseSequenceChildren "explicitTimezone" el ((((ExplicitTimezone <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttrAs "fixed" XSD.Helpers.parseXsBool el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "value" el)) <*> XSD.Helpers.seqRequiredComplex "annotation" parseAnnotation)
 renderExplicitTimezone :: ExplicitTimezone ->
                           Data.XML.Types.Element
-renderExplicitTimezone v = XSD.Helpers.wrapElementAttrs "explicitTimezone" [XSD.Helpers.mkAttr "value" (explicitTimezoneValue v)] [renderAnnotation (explicitTimezoneAnnotation v)]
+renderExplicitTimezone v = XSD.Helpers.wrapElementAttrs "explicitTimezone" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (explicitTimezoneId v),
+                                                                                    maybe [] (\x -> [XSD.Helpers.mkAttr "fixed" (XSD.Helpers.renderXsBool x)]) (explicitTimezoneFixed v),
+                                                                                    [XSD.Helpers.mkAttr "value" (explicitTimezoneValue v)]]) [renderAnnotation (explicitTimezoneAnnotation v)]
 instance XSD.Helpers.XSDParseable ExplicitTimezone
     where {parseXML = parseExplicitTimezone;
            renderXML = renderExplicitTimezone}

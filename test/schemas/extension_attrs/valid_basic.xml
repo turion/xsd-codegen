@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<item name="gadget" id="i1">
+  <description>A fancy gadget</description>
+  <value>hello</value>
+</item>

@@ -1,0 +1,1 @@
+Item {itemId = Nothing, itemName = "widget", itemDescription = Just "A cool widget"}

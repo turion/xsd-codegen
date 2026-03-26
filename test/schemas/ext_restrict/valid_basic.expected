@@ -1,0 +1,1 @@
+Widget {widgetId = Just "w1", widgetName = "sprocket", widgetNote = Just "A useful sprocket", widgetValue = "42"}

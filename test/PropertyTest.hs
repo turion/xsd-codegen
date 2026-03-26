@@ -211,6 +211,8 @@ genSchema = do
                       , XSD.sequenceAnnotation = Nothing
                       , XSD.sequenceChildren   = seqChildren
                       }
+                , XSD.complexTypeAttrDecls              = []
+                , XSD.complexTypeAnyAttribute           = Nothing
                 }
             , XSD.elementAlternatives      = []
             , XSD.elementKeys              = []

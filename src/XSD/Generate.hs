@@ -9,6 +9,10 @@
 module XSD.Generate
   ( genFromSchema
   , generateHaskellCode
+  , flattenSchema
+  , FlatElement(..)
+  , FlatChild(..)
+  , FlatAttr(..)
   ) where
 
 import XSD.BootstrapSchema as XSD
@@ -121,12 +125,22 @@ flattenSchema :: XSD.Schema -> [FlatElement]
 flattenSchema schema =
   let ctx = mkResolveCtx schema
       roots = schemaElements schema
-      (_, result) = foldl (flattenElementDep ctx) (Set.empty, []) roots
+      -- Collect names of all top-level elements.
+      -- When these appear as children of other elements (potentially with a
+      -- different type like localElement vs topLevelElement), we defer to
+      -- the top-level definition.
+      topLevelNames = Set.fromList
+        [ T.pack (toHsName n)
+        | e <- roots
+        , let n = fromMaybe "" (XSD.elementName e)
+        , not (T.null n)
+        ]
+      (_, result) = foldl (flattenElementDep ctx topLevelNames) (Set.empty, []) roots
   in result
 
 -- | Flatten an element and all its dependencies (children first).
-flattenElementDep :: ResolveCtx -> (Set.Set Text, [FlatElement]) -> XSD.Element -> (Set.Set Text, [FlatElement])
-flattenElementDep ctx (seen, acc) el =
+flattenElementDep :: ResolveCtx -> Set.Set Text -> (Set.Set Text, [FlatElement]) -> XSD.Element -> (Set.Set Text, [FlatElement])
+flattenElementDep ctx topLevelNames (seen, acc) el =
   let name = fromMaybe "" (XSD.elementName el)
       hsName = T.pack (toHsName name)
   in if Set.member hsName seen || T.null name
@@ -139,14 +153,25 @@ flattenElementDep ctx (seen, acc) el =
              let cfName = T.pack (toHsName (flatElemName cf))
              in if Set.member cfName s
                 then (s, a)
-                else let allSub = collectAllFlat cf
-                         (s', a') = foldl (\(ss, aa) sub ->
-                           let subName = T.pack (toHsName (flatElemName sub))
-                           in if Set.member subName ss
-                              then (ss, aa)
-                              else (Set.insert subName ss, aa ++ [sub])
-                           ) (s, a) allSub
-                     in (s', a')
+                -- If this child name is a top-level element name that
+                -- hasn't been processed yet, skip it here.  It will be
+                -- processed later when we reach the top-level element in
+                -- the roots list, ensuring the correct type is used.
+                else if Set.member cfName topLevelNames && not (Set.member cfName s)
+                     then (s, a)
+                     else let allSub = collectAllFlat cf
+                              (s', a') = foldl (\(ss, aa) sub ->
+                                let subName = T.pack (toHsName (flatElemName sub))
+                                in if Set.member subName ss
+                                   then (ss, aa)
+                                   -- Don't add top-level element names from
+                                   -- sub-children: they'll be processed as
+                                   -- roots with their own (correct) type.
+                                   else if Set.member subName topLevelNames
+                                        then (ss, aa)
+                                        else (Set.insert subName ss, aa ++ [sub])
+                                ) (s, a) allSub
+                          in (s', a')
              ) (seen0, acc) complexChildren
        in (seen', acc' ++ [flat])
 
@@ -191,7 +216,7 @@ getEffectiveComplexType ctx el = case XSD.elementComplexType el of
 -- | Flatten a complex element.
 flattenComplexElement :: ResolveCtx -> Set.Set Text -> Text -> XSD.ComplexType -> XSD.Element -> FlatElement
 flattenComplexElement ctx visited name ct el =
-  let (attrs, mCM) = resolveComplexTypeContent ctx visited ct
+  let (attrs, mCM) = resolveComplexTypeContent ctx Set.empty ct
       children = case mCM of
         Just cm -> flattenContentModel ctx visited cm
         Nothing -> []
@@ -228,18 +253,22 @@ deduplicateChildren = go Set.empty
 -- Returns (attributes, maybe content model).
 resolveComplexTypeContent :: ResolveCtx -> Set.Set Text -> XSD.ComplexType
                           -> ([FlatAttr], Maybe XSD.ContentModel)
-resolveComplexTypeContent ctx visited ct = case XSD.complexTypeContent ct of
-  Nothing -> ([], Nothing)
-  Just (CTDirect cm) -> ([], Just cm)
-  Just (CTComplexContent cc) -> resolveComplexContent ctx visited cc
-  Just (CTSimpleContent sc) -> resolveSimpleContent ctx sc
+resolveComplexTypeContent ctx visited ct =
+  let -- Top-level attribute declarations on the complexType itself
+      topAttrs = resolveAttrDecls ctx (XSD.complexTypeAttrDecls ct)
+      (contentAttrs, mCM) = case XSD.complexTypeContent ct of
+        Nothing -> ([], Nothing)
+        Just (CTDirect cm) -> ([], Just cm)
+        Just (CTComplexContent cc) -> resolveComplexContent ctx visited cc
+        Just (CTSimpleContent sc) -> resolveSimpleContent ctx sc
+  in (topAttrs ++ contentAttrs, mCM)
 
 -- | Resolve complexContent (extension or restriction).
 resolveComplexContent :: ResolveCtx -> Set.Set Text -> XSD.ComplexContent
                       -> ([FlatAttr], Maybe XSD.ContentModel)
 resolveComplexContent ctx visited cc = case XSD.complexContentChild cc of
   CCCExtension ext -> resolveExtension ctx visited ext
-  CCCRestriction restr -> resolveRestriction ctx restr
+  CCCRestriction restr -> resolveRestriction ctx visited restr
 
 -- | Resolve simpleContent.
 resolveSimpleContent :: ResolveCtx -> XSD.SimpleContent
@@ -271,12 +300,51 @@ resolveExtension ctx visited ext =
   in (allAttrs, mergedCM)
 
 -- | Resolve a restriction.
-resolveRestriction :: ResolveCtx -> XSD.Restriction
+-- Inherits attributes from the base type, then applies the restriction's
+-- own attribute declarations:
+--   * Attributes with use="prohibited" are removed
+--   * Re-declared attributes override the base version
+--   * New attributes are added
+resolveRestriction :: ResolveCtx -> Set.Set Text -> XSD.Restriction
                    -> ([FlatAttr], Maybe XSD.ContentModel)
-resolveRestriction ctx restr =
-  let attrs = resolveAttrDecls ctx (XSD.restrictionAttrDecls restr)
+resolveRestriction ctx visited restr =
+  let -- Get the base type's attributes
+      baseName = XSD.restrictionBase restr
+      (baseAttrs, _baseCM) = case baseName of
+        Just bn -> case Map.lookup bn (ctxComplexTypes ctx) of
+          Just baseCt
+            | not (Set.member bn visited) ->
+                resolveComplexTypeContent ctx (Set.insert bn visited) baseCt
+          _ -> ([], Nothing)
+        Nothing -> ([], Nothing)
+      -- Get the restriction's own attribute declarations
+      restrAttrDecls = XSD.restrictionAttrDecls restr
+      -- Find prohibited attribute names
+      prohibitedNames = Set.fromList
+        [ fromMaybe "" (XSD.attributeName a)
+        | AOAttribute a <- restrAttrDecls
+        , XSD.attributeUse a == Just "prohibited"
+        ]
+      -- Find re-declared (non-prohibited) attribute names
+      redeclaredNames = Set.fromList
+        [ fromMaybe "" (XSD.attributeName a)
+        | AOAttribute a <- restrAttrDecls
+        , XSD.attributeUse a /= Just "prohibited"
+        ]
+      -- Filter base attrs: remove prohibited and redeclared
+      filteredBaseAttrs = filter (\fa ->
+        not (Set.member (flatAttrName fa) prohibitedNames) &&
+        not (Set.member (flatAttrName fa) redeclaredNames)
+        ) baseAttrs
+      -- Resolve the restriction's own non-prohibited attrs
+      restrAttrs = resolveAttrDecls ctx
+        [ ad | ad <- restrAttrDecls
+        , case ad of
+            AOAttribute a -> XSD.attributeUse a /= Just "prohibited"
+            _ -> True
+        ]
       cm = XSD.restrictionContentModel restr
-  in (attrs, cm)
+  in (filteredBaseAttrs ++ restrAttrs, cm)
 
 -- | Resolve attribute declarations, expanding attributeGroup references.
 resolveAttrDecls :: ResolveCtx -> [XSD.AttrOrAttrGroup] -> [FlatAttr]
@@ -300,30 +368,38 @@ flattenAttr attr = FlatAttr
 flattenContentModel :: ResolveCtx -> Set.Set Text -> XSD.ContentModel -> [FlatChild]
 flattenContentModel ctx visited cm = case cm of
   CMSequence sq -> concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
-  CMChoice ch   -> concatMap (flattenChoiceChild ctx visited) (XSD.choiceChildren ch)
+  CMChoice ch   -> flattenChoiceModel ctx visited ch
   CMAll al      -> concatMap (flattenAllChild ctx visited) (XSD.allChildren al)
-  CMGroupRef ref _minOcc _maxOcc -> case Map.lookup ref (ctxGroups ctx) of
-    Just grp -> case XSD.groupContent grp of
-      Just (GSequence sq) -> concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
-      Just (GChoice ch)   -> concatMap (flattenChoiceChild ctx visited) (XSD.choiceChildren ch)
-      Just (GAll al)      -> concatMap (flattenAllChild ctx visited) (XSD.allChildren al)
-      Nothing -> []
-    Nothing -> []
+  CMGroupRef ref minOcc maxOcc -> expandGroupRef ctx visited ref minOcc maxOcc
 
 flattenSequenceChild :: ResolveCtx -> Set.Set Text -> XSD.SequenceChild -> [FlatChild]
 flattenSequenceChild ctx visited sc = case sc of
   SElement el -> [flattenChildElement ctx visited el]
-  SSequence sq -> concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
-  SChoice ch -> concatMap (flattenChoiceChild ctx visited) (XSD.choiceChildren ch)
-  SGroupRef ref _minOcc _maxOcc -> expandGroupRef ctx visited ref
+  SSequence sq ->
+    let children = concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
+    in if isListMaxOccurs (XSD.sequenceMaxOccurs sq)
+       then map (\fc -> fc { flatChildIsList = True, flatChildOptional = True }) children
+       else children
+  SChoice ch -> flattenChoiceModel ctx visited ch
+  SGroupRef ref minOcc maxOcc -> expandGroupRef ctx visited ref minOcc maxOcc
   SAny _any -> []
+
+-- | Flatten a Choice model group, accounting for its own minOccurs/maxOccurs.
+-- When maxOccurs > 1 or unbounded, all children become optional lists.
+flattenChoiceModel :: ResolveCtx -> Set.Set Text -> XSD.Choice -> [FlatChild]
+flattenChoiceModel ctx visited ch =
+  let isList = isListMaxOccurs (XSD.choiceMaxOccurs ch)
+      children = concatMap (flattenChoiceChild ctx visited) (XSD.choiceChildren ch)
+  in if isList
+     then map (\fc -> fc { flatChildIsList = True, flatChildOptional = True }) children
+     else children
 
 flattenChoiceChild :: ResolveCtx -> Set.Set Text -> XSD.ChoiceChild -> [FlatChild]
 flattenChoiceChild ctx visited cc = map markOptional $ case cc of
   CElement el -> [flattenChildElement ctx visited el]
   CSequence sq -> concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
-  CChoice ch -> concatMap (flattenChoiceChild ctx visited) (XSD.choiceChildren ch)
-  CGroupRef ref _minOcc _maxOcc -> expandGroupRef ctx visited ref
+  CChoice ch -> flattenChoiceModel ctx visited ch
+  CGroupRef ref minOcc maxOcc -> expandGroupRef ctx visited ref minOcc maxOcc
   CAny _any -> []
   where
     markOptional fc = fc { flatChildOptional = True }
@@ -332,16 +408,21 @@ flattenAllChild :: ResolveCtx -> Set.Set Text -> XSD.AllChild -> [FlatChild]
 flattenAllChild ctx visited ac = case ac of
   AElement el -> [flattenChildElement ctx visited el]
   AAny _any -> []
-  AGroupRef ref _minOcc _maxOcc -> expandGroupRef ctx visited ref
+  AGroupRef ref minOcc maxOcc -> expandGroupRef ctx visited ref minOcc maxOcc
 
-expandGroupRef :: ResolveCtx -> Set.Set Text -> Text -> [FlatChild]
-expandGroupRef ctx visited ref = case Map.lookup ref (ctxGroups ctx) of
-  Just grp -> case XSD.groupContent grp of
-    Just (GSequence sq) -> concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
-    Just (GChoice ch)   -> concatMap (flattenChoiceChild ctx visited) (XSD.choiceChildren ch)
-    Just (GAll al)      -> concatMap (flattenAllChild ctx visited) (XSD.allChildren al)
-    Nothing -> []
-  Nothing -> []
+expandGroupRef :: ResolveCtx -> Set.Set Text -> Text -> Maybe Text -> Maybe Text -> [FlatChild]
+expandGroupRef ctx visited ref _minOcc maxOcc =
+  let isList = isListMaxOccurs maxOcc
+      children = case Map.lookup ref (ctxGroups ctx) of
+        Just grp -> case XSD.groupContent grp of
+          Just (GSequence sq) -> concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
+          Just (GChoice ch)   -> flattenChoiceModel ctx visited ch
+          Just (GAll al)      -> concatMap (flattenAllChild ctx visited) (XSD.allChildren al)
+          Nothing -> []
+        Nothing -> []
+  in if isList
+     then map (\fc -> fc { flatChildIsList = True, flatChildOptional = True }) children
+     else children
 
 -- | Flatten a child element.
 flattenChildElement :: ResolveCtx -> Set.Set Text -> XSD.Element -> FlatChild
@@ -364,6 +445,14 @@ flattenChildElement ctx visited el =
     , flatChildOptional = isOpt
     , flatChildIsList = isList'
     }
+
+-- | Does a 'maxOccurs' value mean "list"?
+isListMaxOccurs :: Maybe Text -> Bool
+isListMaxOccurs (Just "unbounded") = True
+isListMaxOccurs (Just n) = case readMaybe (T.unpack n) :: Maybe Int of
+  Just m | m > 1 -> True
+  _ -> False
+isListMaxOccurs Nothing = False
 
 -- | Is this element optional (minOccurs == 0)?
 isOptionalElem :: XSD.Element -> Bool

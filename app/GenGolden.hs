@@ -35,6 +35,11 @@ import qualified Generated.Student
 import qualified Generated.Vehicles
 import qualified Generated.Weather
 import qualified Generated.Energy
+import qualified Generated.Choicelist
+import qualified Generated.Ext_restrict
+import qualified Generated.Extension_attrs
+import qualified Generated.Restriction_attrs
+import qualified Generated.Top_level_type
 
 -- | Helper: wrap a 'Show'-able parser into a type-erased one.
 showP :: (Show a) => (el -> Validation a) -> el -> Validation String
@@ -56,6 +61,11 @@ main = do
   run base "student"     (showP Generated.Student.parseStudent)
   run base "weather"     (showP Generated.Weather.parseWeather)
   run base "energy"      (showP Generated.Energy.parseGEG_Energieausweis)
+  run base "choicelist"   (showP Generated.Choicelist.parseContainer)
+  run base "ext_restrict"     (showP Generated.Ext_restrict.parseWidget)
+  run base "extension_attrs"   (showP Generated.Extension_attrs.parseItem)
+  run base "restriction_attrs" (showP Generated.Restriction_attrs.parseItem)
+  run base "top_level_type"    (showP Generated.Top_level_type.parseItem)
   -- Multi-root: use per-element parsers so golden files match individual tests
   runMulti base "shapes"
     [ ("circle",    showP Generated.Shapes.parseCircle)

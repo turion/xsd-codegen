@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test: top-level elements should use their own type, not a local type
+     that happens to share the same element name in a content model. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <!-- Base abstract type with many attributes -->
+  <xs:complexType name="itemBase" abstract="true">
+    <xs:sequence>
+      <xs:element name="description" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:string"/>
+    <xs:attribute name="name" type="xs:string"/>
+    <xs:attribute name="ref" type="xs:string"/>
+    <xs:attribute name="scope" type="xs:string"/>
+    <xs:attribute name="minCount" type="xs:string"/>
+    <xs:attribute name="maxCount" type="xs:string"/>
+  </xs:complexType>
+
+  <!-- Top-level type: prohibits ref, scope, minCount, maxCount; requires name -->
+  <xs:complexType name="topLevelItem">
+    <xs:complexContent>
+      <xs:restriction base="itemBase">
+        <xs:sequence>
+          <xs:element name="description" type="xs:string" minOccurs="0"/>
+        </xs:sequence>
+        <xs:attribute name="ref" use="prohibited"/>
+        <xs:attribute name="scope" use="prohibited"/>
+        <xs:attribute name="minCount" use="prohibited"/>
+        <xs:attribute name="maxCount" use="prohibited"/>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+      </xs:restriction>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <!-- Local type: prohibits name -->
+  <xs:complexType name="localItem">
+    <xs:complexContent>
+      <xs:restriction base="itemBase">
+        <xs:sequence>
+          <xs:element name="description" type="xs:string" minOccurs="0"/>
+        </xs:sequence>
+        <xs:attribute name="name" use="prohibited"/>
+      </xs:restriction>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <!-- A group that uses the local type for "item" children -->
+  <xs:group name="itemGroup">
+    <xs:sequence>
+      <xs:element name="item" type="localItem" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:group>
+
+  <!-- The top-level element uses the top-level type -->
+  <xs:element name="item" type="topLevelItem"/>
+
+  <!-- Container that references the group (uses localItem for "item" children) -->
+  <xs:element name="container">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:group ref="itemGroup"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+</xs:schema>

@@ -35,7 +35,7 @@ main = do
   opts <- execParser $ info (options <**> helper)
     ( fullDesc
    <> progDesc "Generate Haskell code from XSD schema"
-   <> header "xsd-to-hs - XSD to Haskell converter" )
+   <> header "xsd-to-hs-bootstrap - XSD to Haskell converter (bootstrap)" )
 
   -- Expand inputs: directories become dir/schema.xsd
   expanded <- expandInputs (inputFiles opts)

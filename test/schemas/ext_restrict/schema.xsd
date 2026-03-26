@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <!-- Base type with annotation child and an id attribute -->
+  <xs:complexType name="annotatedBase">
+    <xs:sequence>
+      <xs:element name="note" type="xs:string" minOccurs="0"/>
+    </xs:sequence>
+    <xs:attribute name="id" type="xs:string"/>
+  </xs:complexType>
+
+  <!-- Extended type: adds attributes via extension -->
+  <xs:complexType name="extType">
+    <xs:complexContent>
+      <xs:extension base="annotatedBase">
+        <xs:sequence>
+          <xs:element name="value" type="xs:string"/>
+        </xs:sequence>
+        <xs:attribute name="name" type="xs:string"/>
+        <xs:attribute name="ref" type="xs:string"/>
+        <xs:attribute name="category" type="xs:string"/>
+      </xs:extension>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <!-- Restricted type: prohibits ref and category -->
+  <xs:complexType name="topType">
+    <xs:complexContent>
+      <xs:restriction base="extType">
+        <xs:sequence>
+          <xs:element name="note" type="xs:string" minOccurs="0"/>
+          <xs:element name="value" type="xs:string"/>
+        </xs:sequence>
+        <xs:attribute name="ref" use="prohibited"/>
+        <xs:attribute name="category" use="prohibited"/>
+        <xs:attribute name="name" type="xs:string" use="required"/>
+      </xs:restriction>
+    </xs:complexContent>
+  </xs:complexType>
+
+  <xs:element name="widget" type="topType"/>
+</xs:schema>
