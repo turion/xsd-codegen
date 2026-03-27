@@ -53,13 +53,18 @@ extra-doc-files:    CHANGELOG.md
 common warnings
     ghc-options: -Wall
 
-library
-    -- Import common warning flags.
-    import:           warnings
+common deps
+    build-depends:    base >= 4.17 && < 4.22
+                    , text
+                    , xml-conduit
+                    , xml-types
+    default-language: Haskell2010
 
-    -- Modules exported by the library.
-    exposed-modules:   XSD.Parse
-                     , XSD.Generate
+library
+    import:           warnings, deps
+
+    exposed-modules:   XSD.Generate.Helpers
+                     , XSD.GenerateBootstrap
                      , XSD.Generate1
                      , XSD.Generate2
                      , XSD.Helpers
@@ -68,18 +73,7 @@ library
                      , XSD.GeneratedXSDSchema2
                      , XSD.Testing
 
-    -- Modules included in this library but not exported.
-    -- other-modules:
-
-    -- LANGUAGE extensions used by modules in this package.
-    -- other-extensions:
-
-    -- Other library packages from which modules are imported.
-    build-depends:    base ^>=4.18.3.0
-                    , text
-                    , xml-conduit
-                    , xml-types
-                    , containers
+    build-depends:    containers
                     , template-haskell
                     , directory
                     , filepath
@@ -88,52 +82,40 @@ library
     -- Directories containing source files.
     hs-source-dirs:   src
 
-    -- Base language which the package is written in.
-    default-language: Haskell2010
-
 executable xsd-to-hs-bootstrap
+    import:           deps
     main-is:          Main.hs
     hs-source-dirs:   app
-    build-depends:    base ^>=4.18.3.0
-                    , xsd-parser
+    build-depends:    xsd-parser
                     , optparse-applicative
-                    , text
                     , template-haskell
                     , directory
                     , filepath
-    default-language: Haskell2010
 
 executable xsd-to-hs
+    import:           deps
     main-is:          MainGen.hs
     hs-source-dirs:   app
-    build-depends:    base ^>=4.18.3.0
-                    , xsd-parser
+    build-depends:    xsd-parser
                     , optparse-applicative
-                    , text
                     , template-haskell
                     , directory
                     , filepath
-                    , xml-conduit
-                    , xml-types
                     , containers
-    default-language: Haskell2010
 
 executable xsd-to-hs2
+    import:           deps
     main-is:          MainGen2.hs
     hs-source-dirs:   app
-    build-depends:    base ^>=4.18.3.0
-                    , xsd-parser
+    build-depends:    xsd-parser
                     , optparse-applicative
-                    , text
                     , template-haskell
                     , directory
                     , filepath
-                    , xml-conduit
-                    , xml-types
                     , containers
-    default-language: Haskell2010
 
 executable xsd-golden
+    import:           deps
     main-is:          GenGolden.hs
     hs-source-dirs:   app, test
     other-modules:    Generated.Address
@@ -158,16 +140,11 @@ executable xsd-golden
                     , Generated.Extension_attrs
                     , Generated.Restriction_attrs
                     , Generated.Top_level_type
-    build-depends:    base ^>=4.18.3.0
-                    , xsd-parser
-                    , text
-                    , xml-types
-                    , xml-conduit
+    build-depends:    xsd-parser
                     , filepath
-    default-language: Haskell2010
 
 test-suite xsd-parser-test
-    import:           warnings
+    import:           warnings, deps
     type:             exitcode-stdio-1.0
     hs-source-dirs:   test
     main-is:          Spec.hs
@@ -194,18 +171,13 @@ test-suite xsd-parser-test
                     , Generated.Restriction_attrs
                     , Generated.Top_level_type
                     , PropertyTest
-    build-depends:    base ^>=4.18.3.0
-                    , xsd-parser
+    build-depends:    xsd-parser
                     , tasty
                     , tasty-hunit
                     , falsify
-                    , text
-                    , xml-conduit
-                    , xml-types
                     , template-haskell
                     , process
                     , temporary
                     , directory
                     , filepath
                     , containers
-    default-language: Haskell2010

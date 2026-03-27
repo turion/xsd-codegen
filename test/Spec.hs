@@ -10,8 +10,8 @@ import System.Process (readProcessWithExitCode)
 import Test.Tasty
 import Test.Tasty.HUnit
 
-import XSD.Parse (parseSchema)
-import qualified XSD.Generate
+import XSD.BootstrapSchema (parseSchema)
+import qualified XSD.GenerateBootstrap as XSD.Generate
 import qualified XSD.Generate1
 import qualified XSD.Generate2
 import qualified XSD.GeneratedXSDSchema as G1

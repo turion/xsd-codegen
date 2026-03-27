@@ -316,7 +316,7 @@ parseSequenceChildren expectedName el (SeqParser p) =
             ++ ">: " ++ show (length remaining)
             ++ " unexpected trailing child element"
             ++ (if length remaining == 1 then "" else "s")
-            ++ " (first: <" ++ T.unpack (localName (head remaining)) ++ ">)"
+            ++ case remaining of { (r:_) -> " (first: <" ++ T.unpack (localName r) ++ ">)"; [] -> "" }
   in nameCheck *> result <* remainCheck
 
 -- | Lift a 'Validation' into a 'SeqParser' without consuming any children.

@@ -11,7 +11,7 @@ import qualified Test.Falsify.Generator as Gen
 import qualified Test.Falsify.Range as Range
 
 import qualified XSD.BootstrapSchema as XSD
-import XSD.Generate (generateHaskellCode)
+import XSD.GenerateBootstrap (generateHaskellCode)
 import XSD.Helpers (Validation(..))
 import Language.Haskell.TH.Syntax (runQ)
 
@@ -259,7 +259,9 @@ genValueForTypeName local = case local of
 
 -- | Extract the root element from a schema (assumes exactly one)
 schemaRootElement :: XSD.Schema -> XSD.Element
-schemaRootElement s = head [ e | XSD.SCElement e <- XSD.schemaChildren s ]
+schemaRootElement s = case [ e | XSD.SCElement e <- XSD.schemaChildren s ] of
+  (e : _) -> e
+  []      -> error "schemaRootElement: schema has no root element"
 
 -- | Extract the child elements from a schema's root element
 schemaChildElements :: XSD.Schema -> [XSD.Element]

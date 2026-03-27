@@ -1,5 +1,5 @@
 {
-  description = "changeset";
+  description = "xsd";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

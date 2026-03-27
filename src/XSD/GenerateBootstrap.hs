@@ -6,16 +6,20 @@
 -- Supports all XSD constructs in XMLSchema.xsd:
 -- complexContent\/extension\/restriction, groups, attributeGroups,
 -- choice, all, simpleContent, union, list, etc.
-module XSD.Generate
+module XSD.GenerateBootstrap
   ( genFromSchema
   , generateHaskellCode
   , flattenSchema
   , FlatElement(..)
   , FlatChild(..)
   , FlatAttr(..)
+  -- * Flat-IR code generation (for use by Generate1, Generate2)
+  , genFromFlat
+  , generateHaskellCodeFromFlat
   ) where
 
 import XSD.BootstrapSchema as XSD
+import XSD.Generate.Helpers
 
 import Language.Haskell.TH
 import Language.Haskell.TH.Syntax as TH
@@ -85,34 +89,7 @@ mkResolveCtx schema = ResolveCtx
 --  Flat representation for code generation
 -- =========================================================
 
--- | A flat element with all references resolved.
-data FlatElement = FlatElement
-  { flatElemName       :: Text
-  , flatElemXmlName    :: Text
-  , flatElemAttrs      :: [FlatAttr]
-  , flatElemChildren   :: [FlatChild]
-  , flatElemIsSimple   :: Bool
-  , flatElemMinOccurs  :: Maybe Text
-  , flatElemMaxOccurs  :: Maybe Text
-  }
-  deriving (Show, Eq)
-
-data FlatAttr = FlatAttr
-  { flatAttrName     :: Text
-  , flatAttrType     :: Maybe Text
-  , flatAttrRequired :: Bool
-  }
-  deriving (Show, Eq)
-
-data FlatChild = FlatChild
-  { flatChildName     :: Text
-  , flatChildXmlName  :: Text
-  , flatChildType     :: Maybe Text
-  , flatChildComplex  :: Maybe FlatElement
-  , flatChildOptional :: Bool
-  , flatChildIsList   :: Bool
-  }
-  deriving (Show, Eq)
+-- FlatElement, FlatAttr, FlatChild are imported from XSD.Generate.Helpers.
 
 -- =========================================================
 --  Flattening: Schema -> [FlatElement]
@@ -176,11 +153,6 @@ flattenElementDep ctx topLevelNames (seen, acc) el =
        in (seen', acc' ++ [flat])
 
 -- | Collect all FlatElements from a tree (children first, then self).
-collectAllFlat :: FlatElement -> [FlatElement]
-collectAllFlat fe =
-  let childFlats = [ cf | child <- flatElemChildren fe, Just cf <- [flatChildComplex child] ]
-  in concatMap collectAllFlat childFlats ++ [fe]
-
 -- | Flatten a single element into a FlatElement.
 flattenElement :: ResolveCtx -> Set.Set Text -> XSD.Element -> FlatElement
 flattenElement ctx visited el =
@@ -756,14 +728,14 @@ parseComplexBody fe typeName =
 
   in if null allExprs
      then parseSeqChildren (AppE (VarE (mkName "pure")) (ConE typeName))
-     else
-       let firstExpr = head allExprs
-           restExprs = tail allExprs
-           applicativeChain = foldl
-             (\acc p -> InfixE (Just acc) (VarE (mkName "<*>")) (Just p))
-             (InfixE (Just (ConE typeName)) (VarE (mkName "<$>")) (Just firstExpr))
-             restExprs
-       in parseSeqChildren applicativeChain
+     else case allExprs of
+       [] -> parseSeqChildren (AppE (VarE (mkName "pure")) (ConE typeName))
+       (firstExpr : restExprs) ->
+         let applicativeChain = foldl
+               (\acc p -> InfixE (Just acc) (VarE (mkName "<*>")) (Just p))
+               (InfixE (Just (ConE typeName)) (VarE (mkName "<$>")) (Just firstExpr))
+               restExprs
+         in parseSeqChildren applicativeChain
 
 -- =========================================================
 --  Render body generation
@@ -936,3 +908,99 @@ generateHaskellCode moduleName schema = do
   decls <- genFromSchema schema
   let declsStr = pprint decls
   pure $ T.pack $ header ++ declsStr
+
+-- | Generate TH declarations from a pre-flattened list of elements and
+-- root element names (for the sum type).  Used by Generate1/Generate2.
+genFromFlat :: [FlatElement] -> [Text] -> Q [Dec]
+genFromFlat allFlat rootNames = do
+  perElement <- concat <$> mapM genFlatElement allFlat
+  sumDecs <- if length rootNames > 1
+             then genSumTypeFromNames rootNames
+             else pure []
+  pure (perElement ++ sumDecs)
+
+-- | Generate a sum type from a list of root element XML names.
+genSumTypeFromNames :: [Text] -> Q [Dec]
+genSumTypeFromNames names = do
+  let sumTyName  = mkName "Root"
+      xmlElement = ConT (mkName "Data.XML.Types.Element")
+      validTy    = ConT (mkName "XSD.Helpers.Validation")
+
+      mkCon n =
+        let hsName  = toHsName n
+            conName = mkName $ "Root" ++ hsName
+        in NormalC conName [(Bang NoSourceUnpackedness NoSourceStrictness, ConT (mkName hsName))]
+
+      dataDec = DataD [] sumTyName [] Nothing
+                (map mkCon names)
+                [DerivClause Nothing [ConT (mkName "Show"), ConT (mkName "Eq")]]
+
+      parserName   = mkName "parseRoot"
+      rendererName = mkName "renderRoot"
+
+      mkMatchN n =
+        let xmlName  = T.unpack n
+            hsName   = toHsName n
+            conName  = mkName $ "Root" ++ hsName
+            parserN  = mkName $ "parse" ++ hsName
+            matchElVar = mkName "el"
+            body = InfixE
+              (Just (ConE conName))
+              (VarE (mkName "fmap"))
+              (Just (AppE (VarE parserN) (VarE matchElVar)))
+        in Match (LitP (StringL xmlName)) (NormalB body) []
+
+      elVar = mkName "el"
+      allNamesStr = map T.unpack names
+      fallback =
+        let errExpr = AppE (VarE (mkName "XSD.Helpers.vError"))
+              (InfixE
+                (Just (LitE (StringL ("Expected one of " ++ show allNamesStr ++ " but got <"))))
+                (VarE (mkName "++"))
+                (Just (InfixE
+                  (Just (AppE (VarE (mkName "T.unpack"))
+                              (AppE (VarE (mkName "XSD.Helpers.localName")) (VarE elVar))))
+                  (VarE (mkName "++"))
+                  (Just (LitE (StringL ">"))))))
+        in Match WildP (NormalB errExpr) []
+
+      parseSig = SigD parserName (ArrowT `AppT` xmlElement `AppT` (validTy `AppT` ConT sumTyName))
+      parseFun = FunD parserName
+        [ Clause [VarP elVar]
+            (NormalB (CaseE (AppE (VarE (mkName "XSD.Helpers.localName")) (VarE elVar))
+                            (map mkMatchN names ++ [fallback])))
+            []
+        ]
+
+      mkRenderClauseN n =
+        let hsName  = toHsName n
+            conName = mkName $ "Root" ++ hsName
+            rendName = mkName $ "render" ++ hsName
+            xName   = mkName "x"
+        in Clause [ConP conName [] [VarP xName]] (NormalB (AppE (VarE rendName) (VarE xName))) []
+
+      renderSig = SigD rendererName (ArrowT `AppT` ConT sumTyName `AppT` xmlElement)
+      renderFun = FunD rendererName (map mkRenderClauseN names)
+
+      inst = mkXsdParseableInstance sumTyName parserName rendererName
+
+  pure [dataDec, parseSig, parseFun, renderSig, renderFun, inst]
+
+-- | Generate Haskell source from a pre-flattened schema.
+-- Used by Generate1/Generate2 instead of going through BootstrapSchema.
+generateHaskellCodeFromFlat :: String -> [FlatElement] -> [Text] -> Q Text
+generateHaskellCodeFromFlat moduleName allFlat rootNames = do
+  let header = unlines
+        [ "{-# LANGUAGE OverloadedStrings #-}"
+        , "{-# LANGUAGE DuplicateRecordFields #-}"
+        , "{-# LANGUAGE MultiParamTypeClasses #-}"
+        , ""
+        , "module " ++ moduleName ++ " where"
+        , ""
+        , "import qualified Data.Text as T"
+        , "import qualified Data.XML.Types"
+        , "import XSD.Helpers"
+        , ""
+        ]
+  decls <- genFromFlat allFlat rootNames
+  pure $ T.pack $ header ++ pprint decls

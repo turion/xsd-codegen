@@ -1,507 +1,772 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE DisambiguateRecordFields #-}
 
 -- | Code generator that takes 'GeneratedXSDSchema2.Schema' and produces
--- Haskell source code.  Internally converts to 'BootstrapSchema' types
--- and delegates to "XSD.Generate".
+-- Haskell source code.  Directly flattens G2 types to the flat IR and
+-- emits Template Haskell.  Does NOT depend on BootstrapSchema or GenerateBootstrap.
 module XSD.Generate2
   ( genFromSchema
   , generateHaskellCode
   , flattenSchema
-  , XSD.Generate.FlatElement(..)
-  , XSD.Generate.FlatChild(..)
-  , XSD.Generate.FlatAttr(..)
+  , FlatElement (..)
+  , FlatChild (..)
+  , FlatAttr (..)
   ) where
 
 import qualified XSD.GeneratedXSDSchema2 as G
-import qualified XSD.BootstrapSchema as B
-import qualified XSD.Generate
+import XSD.Generate.Helpers
+
 import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
+import Data.Char (toUpper, toLower)
+import Data.Maybe (fromMaybe)
+
 import Language.Haskell.TH (Q, Dec)
+import qualified Language.Haskell.TH as TH
 
 -- =========================================================
 --  Public API (mirrors XSD.Generate but takes G.Schema)
 -- =========================================================
 
 genFromSchema :: G.Schema -> Q [Dec]
-genFromSchema = XSD.Generate.genFromSchema . convertSchema
+genFromSchema s =
+  let (flat, roots) = flattenSchemaWithRoots s
+  in genFromFlat flat roots
 
 generateHaskellCode :: String -> G.Schema -> Q Text
-generateHaskellCode modName = XSD.Generate.generateHaskellCode modName . convertSchema
+generateHaskellCode modName s =
+  let (flat, roots) = flattenSchemaWithRoots s
+  in generateHaskellCodeFromFlat modName flat roots
 
-flattenSchema :: G.Schema -> [XSD.Generate.FlatElement]
-flattenSchema = XSD.Generate.flattenSchema . convertSchema
+flattenSchema :: G.Schema -> [FlatElement]
+flattenSchema = fst . flattenSchemaWithRoots
 
 -- =========================================================
---  Schema conversion: GeneratedXSDSchema2 -> BootstrapSchema
+--  TH codegen entry points
 -- =========================================================
 
-convertSchema :: G.Schema -> B.Schema
-convertSchema s = B.Schema
-  { B.schemaTargetNamespace = G.schemaTargetNamespace s
-  , B.schemaVersion = G.schemaVersion s
-  , B.schemaFinalDefault = G.schemaFinalDefault s
-  , B.schemaBlockDefault = G.schemaBlockDefault s
-  , B.schemaAttributeFormDefault = G.schemaAttributeFormDefault s
-  , B.schemaElementFormDefault = G.schemaElementFormDefault s
-  , B.schemaDefaultAttributes = G.schemaDefaultAttributes s
-  , B.schemaXpathDefaultNamespace = G.schemaXpathDefaultNamespace s
-  , B.schemaId = G.schemaId (s :: G.Schema)
-  , B.schemaLang = G.schema s  -- the empty-string attr maps to xml:lang
-  , B.schemaChildren = concat
-      [ maybe [] (\x -> [B.SCInclude (convertInclude x)]) (G.schemaInclude s)
-      , maybe [] (\x -> [B.SCImport (convertImport x)]) (G.schemaImport s)
-      , maybe [] (\x -> [B.SCRedefine (convertRedefine x)]) (G.schemaRedefine s)
-      , maybe [] (\x -> [B.SCOverride (convertOverride x)]) (G.schemaOverride s)
-      , maybe [] (\x -> [B.SCAnnotation (convertAnnotation x)]) (G.schemaAnnotation s)
-      , [B.SCDefaultOpenContent (convertDefaultOpenContent (G.schemaDefaultOpenContent s))]
-      , maybe [] (\x -> [B.SCSimpleType (convertSimpleType x)]) (G.schemaSimpleType s)
-      , maybe [] (\x -> [B.SCComplexType (convertComplexType x)]) (G.schemaComplexType s)
-      , maybe [] (\x -> [B.SCGroup (convertGroup x)]) (G.schemaGroup s)
-      , maybe [] (\x -> [B.SCAttributeGroup (convertAttributeGroup x)]) (G.schemaAttributeGroup s)
-      , maybe [] (\x -> [B.SCElement (convertElement x)]) (G.schemaElement s)
-      , maybe [] (\x -> [B.SCAttribute (convertAttribute x)]) (G.schemaAttribute s)
-      , maybe [] (\x -> [B.SCNotation (convertNotation x)]) (G.schemaNotation s)
-      ]
+genFromFlat :: [FlatElement] -> [Text] -> Q [Dec]
+genFromFlat allFlat rootNames = do
+  perElement <- concat <$> mapM genFlatElement allFlat
+  sumDecs <- if length rootNames > 1
+             then genSumTypeFromNames rootNames
+             else pure []
+  pure (perElement ++ sumDecs)
+
+generateHaskellCodeFromFlat :: String -> [FlatElement] -> [Text] -> Q Text
+generateHaskellCodeFromFlat moduleName allFlat rootNames = do
+  let header = unlines
+        [ "{-# LANGUAGE OverloadedStrings #-}"
+        , "{-# LANGUAGE DuplicateRecordFields #-}"
+        , "{-# LANGUAGE MultiParamTypeClasses #-}"
+        , ""
+        , "module " ++ moduleName ++ " where"
+        , ""
+        , "import qualified Data.Text as T"
+        , "import qualified Data.XML.Types"
+        , "import XSD.Helpers"
+        , ""
+        ]
+  decls <- genFromFlat allFlat rootNames
+  pure $ T.pack $ header ++ TH.pprint decls
+
+-- =========================================================
+--  Resolve context
+-- =========================================================
+
+data ResolveCtx = ResolveCtx
+  { ctxComplexTypes    :: Map.Map Text G.ComplexType
+  , ctxAttributeGroups :: Map.Map Text G.AttributeGroup  -- keyed by name (not ref)
+  }
+
+mkResolveCtx :: G.Schema -> ResolveCtx
+mkResolveCtx s = ResolveCtx
+  { ctxComplexTypes    = Map.fromList [ (G.complexTypeName ct, ct)
+                                      | ct <- schemaComplexTypes s ]
+  , ctxAttributeGroups = Map.fromList [ (n, ag)
+                                      | ag <- schemaAttributeGroups s
+                                      , Just n <- [G.attributeGroupName ag] ]
   }
 
 -- =========================================================
---  Element
+--  Schema field accessors (G2 uses singular Maybe fields)
 -- =========================================================
 
-convertElement :: G.Element -> B.Element
-convertElement e = B.Element
-  { B.elementName = Nothing       -- G2 Element has no name field
-  , B.elementRef = Nothing        -- G2 Element has no ref field
-  , B.elementType = Nothing       -- G2 Element has no type field
-  , B.elementSubstitutionGroup = G.elementSubstitutionGroup (e :: G.Element)
-  , B.elementMinOccurs = Nothing  -- G2 Element has no minOccurs
-  , B.elementMaxOccurs = Nothing  -- G2 Element has no maxOccurs
-  , B.elementDefault = Nothing    -- G2 Element has no default
-  , B.elementFixed = Nothing      -- G2 Element has no fixed
-  , B.elementNillable = Nothing   -- G2 Element has no nillable
-  , B.elementAbstract = G.elementAbstract (e :: G.Element)  -- Text not Bool in G2
-  , B.elementFinal = G.elementFinal (e :: G.Element)
-  , B.elementBlock = Nothing      -- G2 Element has no block
-  , B.elementForm = Nothing
-  , B.elementTargetNamespace = Nothing
-  , B.elementId = Nothing         -- G2 Element has no id
-  , B.elementAnnotation = Just (convertAnnotation (G.elementAnnotation (e :: G.Element)))
-  , B.elementSimpleType = fmap convertSimpleType (G.elementSimpleType (e :: G.Element))
-  , B.elementComplexType = Nothing  -- G2 has complexType :: Maybe Text, not ComplexType
-  , B.elementAlternatives = map convertAltType (G.elementAlternatives e)
-  , B.elementKeys = maybe [] (\k -> [convertKey k]) (G.elementKey e)
-  , B.elementKeyrefs = maybe [] (\k -> [convertKeyRef k]) (G.elementKeyref e)
-  , B.elementUniques = maybe [] (\u -> [convertUnique u]) (G.elementUnique e)
-  }
+schemaComplexTypes :: G.Schema -> [G.ComplexType]
+schemaComplexTypes s = [ ct | Just ct <- [G.schemaComplexType s] ]
+
+schemaAttributeGroups :: G.Schema -> [G.AttributeGroup]
+schemaAttributeGroups s = [ ag | Just ag <- [G.schemaAttributeGroup s] ]
+
+schemaElements :: G.Schema -> [G.Element]
+schemaElements s = [ e | Just e <- [G.schemaElement s] ]
 
 -- =========================================================
---  Complex Type
+--  Schema-level flattening
 -- =========================================================
 
-convertComplexType :: G.ComplexType -> B.ComplexType
-convertComplexType ct = B.ComplexType
-  { B.complexTypeName = Just (G.complexTypeName (ct :: G.ComplexType))
-  , B.complexTypeMixed = Nothing  -- G2 has no mixed
-  , B.complexTypeAbstract = Nothing
-  , B.complexTypeFinal = Nothing
-  , B.complexTypeBlock = Nothing
-  , B.complexTypeDefaultAttributesApply = Nothing
-  , B.complexTypeId = Nothing
-  , B.complexTypeAnnotation = Just (convertAnnotation (G.complexTypeAnnotation (ct :: G.ComplexType)))
-  , B.complexTypeContent =
-      case (G.complexTypeSimpleContent ct, G.complexTypeComplexContent ct) of
-        (Just sc, _) -> Just (B.CTSimpleContent (convertSimpleContent sc))
-        (_, Just cc) -> Just (B.CTComplexContent (convertComplexContent cc))
-        _ -> convertDirectContent ct
-  , B.complexTypeAttrDecls = concat
-      [ maybe [] (\a -> [B.AOAttribute (convertAttribute a)]) (G.complexTypeAttribute ct)
-      , maybe [] (\ag -> [B.AOAttributeGroupRef (G.attributeGroupRef ag)]) (G.complexTypeAttributeGroup ct)
-      ]
-  , B.complexTypeAnyAttribute = fmap convertAnyAttribute (G.complexTypeAnyAttribute ct)
-  }
+flattenSchemaWithRoots :: G.Schema -> ([FlatElement], [Text])
+flattenSchemaWithRoots s =
+  let ctx    = mkResolveCtx s
+      roots  = schemaElements s
+      -- G2 elements have no name field; use elementComplexType as name
+      namedElems = [ (t, e)
+                   | e <- roots
+                   , Just t <- [G.elementComplexType (e :: G.Element)]
+                   ]
+      topHsNames = Set.fromList (map (T.pack . toHsName . T.unpack . fst) namedElems)
+      (_, result) = foldl (flattenNamedElemDep ctx topHsNames) (Set.empty, []) namedElems
+      rootNames   = map fst namedElems
+  in (result, rootNames)
 
--- | Try to build a CTDirect content model from inline sequence/choice/all/group.
-convertDirectContent :: G.ComplexType -> Maybe B.ComplexTypeContent
-convertDirectContent ct =
-  case ( G.complexTypeSequence ct
-       , G.complexTypeChoice ct
-       , G.complexTypeAll ct
-       , G.complexTypeGroup ct
-       ) of
-    (Just sq, _, _, _) -> Just (B.CTDirect (B.CMSequence (convertSequence sq)))
-    (_, Just ch, _, _) -> Just (B.CTDirect (B.CMChoice (convertChoice ch)))
-    (_, _, Just al, _) -> Just (B.CTDirect (B.CMAll (convertAll al)))
-    (_, _, _, Just g)  -> Just (B.CTDirect (B.CMGroupRef (G.groupRef g) Nothing Nothing))
+flattenNamedElemDep
+  :: ResolveCtx
+  -> Set.Set Text
+  -> (Set.Set Text, [FlatElement])
+  -> (Text, G.Element)
+  -> (Set.Set Text, [FlatElement])
+flattenNamedElemDep ctx topHs (seen, acc) (typeName, el) =
+  let hsName = T.pack (toHsName (T.unpack typeName))
+  in if Set.member hsName seen || T.null typeName
+     then (seen, acc)
+     else
+       let flat   = flattenNamedElement ctx Set.empty typeName el
+           seen0  = Set.insert hsName seen
+           cplxCh = [ cf
+                    | child <- flatElemChildren flat
+                    , Just cf <- [flatChildComplex child] ]
+           (seen', acc') = foldl
+             (\(s, a) cf ->
+               let cfNm = T.pack (toHsName (T.unpack (flatElemName cf)))
+               in if Set.member cfNm s || Set.member cfNm topHs then (s, a)
+                  else
+                    let allSub = collectAllFlat cf
+                        (s', a') = foldl
+                          (\(ss, aa) sub ->
+                            let subNm = T.pack (toHsName (T.unpack (flatElemName sub)))
+                            in if Set.member subNm ss || Set.member subNm topHs
+                               then (ss, aa)
+                               else (Set.insert subNm ss, aa ++ [sub]))
+                          (s, a) allSub
+                    in (s', a'))
+             (seen0, acc) cplxCh
+       in (seen', acc' ++ [flat])
+
+-- =========================================================
+--  Element flattening
+-- =========================================================
+
+flattenNamedElement :: ResolveCtx -> Set.Set Text -> Text -> G.Element -> FlatElement
+flattenNamedElement ctx visited typeName el =
+  case Map.lookup typeName (ctxComplexTypes ctx) of
+    Just ct -> flattenComplexElement ctx visited typeName ct
+    Nothing ->
+      FlatElement
+        { flatElemName      = typeName
+        , flatElemXmlName   = typeName
+        , flatElemAttrs     = []
+        , flatElemChildren  = maybeToSimpleChild el
+        , flatElemIsSimple  = True
+        , flatElemMinOccurs = Nothing
+        , flatElemMaxOccurs = Nothing
+        }
+
+maybeToSimpleChild :: G.Element -> [FlatChild]
+maybeToSimpleChild _el = []
+
+flattenComplexElement :: ResolveCtx -> Set.Set Text -> Text -> G.ComplexType -> FlatElement
+flattenComplexElement ctx visited name ct =
+  let (attrs, mCM) = resolveComplexTypeContent ctx visited ct
+      children     = maybe [] (flattenContentModel ctx visited) mCM
+      deduped      = deduplicateChildren children
+  in FlatElement
+    { flatElemName      = name
+    , flatElemXmlName   = name
+    , flatElemAttrs     = attrs
+    , flatElemChildren  = deduped
+    , flatElemIsSimple  = False
+    , flatElemMinOccurs = Nothing
+    , flatElemMaxOccurs = Nothing
+    }
+
+deduplicateChildren :: [FlatChild] -> [FlatChild]
+deduplicateChildren = go Set.empty
+  where
+    go _ [] = []
+    go seen (c : cs)
+      | Set.member (flatChildName c) seen = go seen cs
+      | otherwise =
+          let n     = flatChildName c
+              isDup = any (\x -> flatChildName x == n) cs
+              c'    = if isDup then c { flatChildOptional = True } else c
+          in c' : go (Set.insert n seen) cs
+
+-- =========================================================
+--  ComplexType content resolution
+-- =========================================================
+
+data ContentModel
+  = CMSequence G.Sequence
+  | CMChoice   G.Choice
+  | CMAll      G.All
+  | CMGroupRef Text
+
+resolveComplexTypeContent
+  :: ResolveCtx -> Set.Set Text -> G.ComplexType
+  -> ([FlatAttr], Maybe ContentModel)
+resolveComplexTypeContent ctx visited ct =
+  let topAttrs = resolveAttrDecls ctx (G.complexTypeAttribute ct) (G.complexTypeAttributeGroup ct)
+      (contentAttrs, mCM) =
+        case (G.complexTypeSimpleContent ct, G.complexTypeComplexContent ct) of
+          (Just sc, _) -> resolveSimpleContent ctx sc
+          (_, Just cc) -> resolveComplexContent ctx visited cc
+          _            -> ([], directContent ct)
+  in (topAttrs ++ contentAttrs, mCM)
+
+directContent :: G.ComplexType -> Maybe ContentModel
+directContent ct =
+  case (G.complexTypeSequence ct, G.complexTypeChoice ct, G.complexTypeAll ct, G.complexTypeGroup ct) of
+    (Just sq, _, _, _) -> Just (CMSequence sq)
+    (_, Just ch, _, _) -> Just (CMChoice ch)
+    (_, _, Just al, _) -> Just (CMAll al)
+    (_, _, _, Just g)  -> Just (CMGroupRef (G.groupRef g))
     _                  -> Nothing
 
--- =========================================================
---  Simple Content / Complex Content
--- =========================================================
+resolveSimpleContent :: ResolveCtx -> G.SimpleContent -> ([FlatAttr], Maybe ContentModel)
+resolveSimpleContent ctx sc =
+  case G.simpleContentExtension sc of
+    Just e  -> (resolveAttrDecls ctx (G.extensionAttribute e) (G.extensionAttributeGroup e), Nothing)
+    Nothing -> ([], Nothing)
 
-convertSimpleContent :: G.SimpleContent -> B.SimpleContent
-convertSimpleContent sc = B.SimpleContent
-  { B.simpleContentId = G.simpleContentId (sc :: G.SimpleContent)
-  , B.simpleContentAnnotation = Nothing
-  , B.simpleContentChild = case (G.simpleContentRestriction sc, G.simpleContentExtension sc) of
-      (Just r, _) -> B.SCCRestriction (convertRestriction r)
-      (_, Just e) -> B.SCCExtension (convertExtension e)
-      _ -> B.SCCRestriction (convertRestriction defaultRestriction)
-  }
+resolveComplexContent
+  :: ResolveCtx -> Set.Set Text -> G.ComplexContent
+  -> ([FlatAttr], Maybe ContentModel)
+resolveComplexContent ctx visited cc =
+  case G.complexContentExtension cc of
+    Just e  -> resolveExtension ctx visited e
+    Nothing -> ([], Nothing)
 
-defaultRestriction :: G.Restriction
-defaultRestriction = G.Restriction
-  { G.restrictionId = Nothing
-  , G.restrictionBase = Nothing
-  , G.restrictionSimpleType = Nothing
-  , G.restrictionFacet = Nothing
-  }
-
-convertComplexContent :: G.ComplexContent -> B.ComplexContent
-convertComplexContent cc = B.ComplexContent
-  { B.complexContentMixed = fmap boolToText (G.complexContentMixed cc)
-  , B.complexContentId = G.complexContentId (cc :: G.ComplexContent)
-  , B.complexContentAnnotation = Nothing
-  , B.complexContentChild = case (G.complexContentRestriction cc, G.complexContentExtension cc) of
-      (Just r, _) -> B.CCCRestriction (convertRestriction r)
-      (_, Just e) -> B.CCCExtension (convertExtension e)
-      _ -> B.CCCRestriction (convertRestriction defaultRestriction)
-  }
+resolveExtension
+  :: ResolveCtx -> Set.Set Text -> G.Extension
+  -> ([FlatAttr], Maybe ContentModel)
+resolveExtension ctx _visited ext =
+  let attrs = resolveAttrDecls ctx (G.extensionAttribute ext) (G.extensionAttributeGroup ext)
+  in (attrs, Nothing)
 
 -- =========================================================
---  Extension / Restriction
+--  Attribute resolution
 -- =========================================================
 
-convertExtension :: G.Extension -> B.Extension
-convertExtension e = B.Extension
-  { B.extensionBase = ""          -- G2 Extension has no base field
-  , B.extensionId = Nothing       -- G2 Extension has no id
-  , B.extensionAnnotation = Just (convertAnnotation (G.extensionAnnotation (e :: G.Extension)))
-  , B.extensionOpenContent = Nothing  -- G2 Extension has no openContent
-  , B.extensionContentModel = Nothing -- G2 Extension has no content model
-  , B.extensionAttrDecls = concat
-      [ maybe [] (\a -> [B.AOAttribute (convertAttribute a)]) (G.extensionAttribute e)
-      , maybe [] (\ag -> [B.AOAttributeGroupRef (G.attributeGroupRef ag)]) (G.extensionAttributeGroup e)
-      ]
-  , B.extensionAnyAttribute = Just (convertAnyAttribute (G.extensionAnyAttribute e))
-  , B.extensionAssertions = []
-  }
+resolveAttrDecls
+  :: ResolveCtx
+  -> Maybe G.Attribute
+  -> Maybe G.AttributeGroup
+  -> [FlatAttr]
+resolveAttrDecls ctx mAttr mAttrGroup =
+  [ flattenAttr a | Just a <- [mAttr] ]
+  ++ [ fa | Just ag <- [mAttrGroup]
+           , fa <- resolveAttrGroup ctx ag ]
 
-convertRestriction :: G.Restriction -> B.Restriction
-convertRestriction r = B.Restriction
-  { B.restrictionBase = G.restrictionBase (r :: G.Restriction)
-  , B.restrictionId = G.restrictionId (r :: G.Restriction)
-  , B.restrictionAnnotation = Nothing
-  , B.restrictionOpenContent = Nothing
-  , B.restrictionContentModel = Nothing
-  , B.restrictionSimpleType = Nothing
-  , B.restrictionFacets = []
-  , B.restrictionAttrDecls = []
-  , B.restrictionAnyAttribute = Nothing
-  , B.restrictionAssertions = []
+resolveAttrGroup :: ResolveCtx -> G.AttributeGroup -> [FlatAttr]
+resolveAttrGroup ctx ag =
+  case G.attributeGroupName ag of
+    Just n  -> case Map.lookup n (ctxAttributeGroups ctx) of
+      Just _defAg -> resolveAttrDecls ctx Nothing Nothing
+      Nothing     -> []
+    Nothing -> []
+
+flattenAttr :: G.Attribute -> FlatAttr
+flattenAttr a = FlatAttr
+  { flatAttrName     = fromMaybe "" (G.attributeName (a :: G.Attribute))
+  , flatAttrType     = G.attributeType (a :: G.Attribute)
+  , flatAttrRequired = G.attributeUse a == Just "required"
   }
 
 -- =========================================================
---  Simple Type
+--  Content model flattening
 -- =========================================================
 
-convertSimpleType :: G.SimpleType -> B.SimpleType
-convertSimpleType st = B.SimpleType
-  { B.simpleTypeName = Just (G.simpleTypeName (st :: G.SimpleType))
-  , B.simpleTypeFinal = Nothing   -- G2 SimpleType has no final
-  , B.simpleTypeId = Nothing      -- G2 SimpleType has no id
-  , B.simpleTypeAnnotation = Just (convertAnnotation (G.simpleTypeAnnotation (st :: G.SimpleType)))
-  , B.simpleTypeContent = case (G.simpleTypeRestriction st, G.simpleTypeList st, G.simpleTypeUnion st) of
-      (Just r, _, _) -> B.STRestriction (convertSimpleRestriction r)
-      (_, Just l, _) -> B.STList (convertList l)
-      (_, _, Just u)  -> B.STUnion (convertUnion u)
-      _ -> B.STRestriction (B.SimpleRestriction Nothing Nothing Nothing Nothing [])
-  }
+flattenContentModel :: ResolveCtx -> Set.Set Text -> ContentModel -> [FlatChild]
+flattenContentModel ctx visited cm = case cm of
+  CMSequence sq  -> flattenSeqChildren ctx visited sq
+  CMChoice ch    -> flattenChoiceModel ctx visited ch
+  CMAll al       -> flattenAllChildren ctx visited al
+  CMGroupRef ref -> expandGroupRef ctx visited ref Nothing
 
-convertSimpleRestriction :: G.Restriction -> B.SimpleRestriction
-convertSimpleRestriction r = B.SimpleRestriction
-  { B.simpleRestrictionBase = G.restrictionBase (r :: G.Restriction)
-  , B.simpleRestrictionId = G.restrictionId (r :: G.Restriction)
-  , B.simpleRestrictionAnnotation = Nothing
-  , B.simpleRestrictionSimpleType = Nothing
-  , B.simpleRestrictionFacets = []
-  }
+flattenSeqChildren :: ResolveCtx -> Set.Set Text -> G.Sequence -> [FlatChild]
+flattenSeqChildren ctx visited sq =
+  [ fc
+  | Just el <- [G.sequenceElement sq]
+  , let fc = flattenChildElement ctx visited el
+  ]
+  ++ [ fc
+     | Just grp <- [G.sequenceGroup sq]
+     , fc <- expandGroupRef ctx visited (G.groupRef grp) Nothing
+     ]
 
-convertList :: G.List -> B.List
-convertList l = B.List
-  { B.listItemType = G.listItemType (l :: G.List)
-  , B.listId = G.listId (l :: G.List)
-  , B.listAnnotation = Nothing
-  , B.listSimpleType = Nothing
-  }
+flattenChoiceModel :: ResolveCtx -> Set.Set Text -> G.Choice -> [FlatChild]
+flattenChoiceModel ctx visited ch = flattenChoiceChildren ctx visited ch
 
-convertUnion :: G.Union -> B.Union
-convertUnion u = B.Union
-  { B.unionMemberTypes = G.unionMemberTypes u
-  , B.unionId = G.unionId (u :: G.Union)
-  , B.unionAnnotation = Nothing
-  , B.unionSimpleTypes = []
-  }
+flattenChoiceChildren :: ResolveCtx -> Set.Set Text -> G.Choice -> [FlatChild]
+flattenChoiceChildren ctx visited ch =
+  [ markOpt (flattenChildElement ctx visited el)
+  | Just el <- [G.choiceElement ch]
+  ]
+  ++ [ markOpt fc
+     | Just grp <- [G.choiceGroup ch]
+     , fc <- expandGroupRef ctx visited (G.groupRef grp) Nothing
+     ]
+  ++ [ markOpt fc
+     | Just sq <- [G.choiceSequence ch]
+     , fc <- flattenSeqChildren ctx visited sq
+     ]
+  where markOpt fc = fc { flatChildOptional = True }
 
--- =========================================================
---  Attribute / AttributeGroup
--- =========================================================
+flattenAllChildren :: ResolveCtx -> Set.Set Text -> G.All -> [FlatChild]
+flattenAllChildren ctx visited al =
+  [ flattenChildElement ctx visited el
+  | Just el <- [G.allElement al]
+  ]
+  ++ [ fc
+     | Just grp <- [G.allGroup al]
+     , fc <- expandGroupRef ctx visited (G.groupRef grp) (G.allMaxOccurs al)
+     ]
 
-convertAttribute :: G.Attribute -> B.Attribute
-convertAttribute a = B.Attribute
-  { B.attributeName = G.attributeName (a :: G.Attribute)
-  , B.attributeRef = G.attributeRef (a :: G.Attribute)
-  , B.attributeType = G.attributeType (a :: G.Attribute)
-  , B.attributeUse = G.attributeUse a
-  , B.attributeDefault = G.attributeDefault (a :: G.Attribute)
-  , B.attributeFixed = G.attributeFixed (a :: G.Attribute)
-  , B.attributeForm = G.attributeForm a
-  , B.attributeTargetNamespace = G.attributeTargetNamespace (a :: G.Attribute)
-  , B.attributeInheritable = fmap boolToText (G.attributeInheritable a)
-  , B.attributeId = G.attributeId (a :: G.Attribute)
-  , B.attributeAnnotation = Nothing
-  , B.attributeSimpleType = fmap convertSimpleType (G.attributeSimpleType a)
-  }
+expandGroupRef :: ResolveCtx -> Set.Set Text -> Text -> Maybe Text -> [FlatChild]
+expandGroupRef _ctx _visited _ref _maxOcc = []
 
-convertAttributeGroup :: G.AttributeGroup -> B.AttributeGroup
-convertAttributeGroup ag = B.AttributeGroup
-  { B.attributeGroupName = G.attributeGroupName (ag :: G.AttributeGroup)
-  , B.attributeGroupRef = Just (G.attributeGroupRef ag)
-  , B.attributeGroupId = Nothing
-  , B.attributeGroupAnnotation = Just (convertAnnotation (G.attributeGroupAnnotation (ag :: G.AttributeGroup)))
-  , B.attributeGroupContent = B.AttributeGroupContent [] Nothing
-  }
-
--- =========================================================
---  Content model elements
--- =========================================================
-
-convertSequence :: G.Sequence -> B.Sequence
-convertSequence sq = B.Sequence
-  { B.sequenceMinOccurs = Nothing
-  , B.sequenceMaxOccurs = Nothing
-  , B.sequenceId = Nothing
-  , B.sequenceAnnotation = Just (convertAnnotation (G.sequenceAnnotation (sq :: G.Sequence)))
-  , B.sequenceChildren = concat
-      [ maybe [] (\e -> [B.SElement (convertElement e)]) (G.sequenceElement sq)
-      , maybe [] (\g -> [B.SGroupRef (G.groupRef g) Nothing Nothing]) (G.sequenceGroup sq)
-      , maybe [] (\a -> [B.SAny (convertAny a)]) (G.sequenceAny sq)
-      ]
-  }
-
-convertChoice :: G.Choice -> B.Choice
-convertChoice ch = B.Choice
-  { B.choiceMinOccurs = Nothing
-  , B.choiceMaxOccurs = Nothing
-  , B.choiceId = Nothing
-  , B.choiceAnnotation = Just (convertAnnotation (G.choiceAnnotation (ch :: G.Choice)))
-  , B.choiceChildren = concat
-      [ maybe [] (\e -> [B.CElement (convertElement e)]) (G.choiceElement ch)
-      , maybe [] (\g -> [B.CGroupRef (G.groupRef g) Nothing Nothing]) (G.choiceGroup ch)
-      , maybe [] (\s -> [B.CSequence (convertSequence s)]) (G.choiceSequence ch)
-      , maybe [] (\a -> [B.CAny (convertAny a)]) (G.choiceAny ch)
-      ]
-  }
-
-convertAll :: G.All -> B.All
-convertAll al = B.All
-  { B.allMinOccurs = G.allMinOccurs (al :: G.All)
-  , B.allMaxOccurs = G.allMaxOccurs (al :: G.All)
-  , B.allId = Nothing
-  , B.allAnnotation = Just (convertAnnotation (G.allAnnotation (al :: G.All)))
-  , B.allChildren = concat
-      [ maybe [] (\e -> [B.AElement (convertElement e)]) (G.allElement al)
-      , maybe [] (\a -> [B.AAny (convertAny a)]) (G.allAny al)
-      , maybe [] (\g -> [B.AGroupRef (G.groupRef g) Nothing Nothing]) (G.allGroup al)
-      ]
-  }
+flattenChildElement :: ResolveCtx -> Set.Set Text -> G.Element -> FlatChild
+flattenChildElement ctx visited el =
+  let mCt      = G.elementComplexType (el :: G.Element)
+      childName = fromMaybe "" mCt
+      mFlatElem = case mCt of
+        Just t | not (T.null t) && not (Set.member t visited) ->
+          case Map.lookup t (ctxComplexTypes ctx) of
+            Just ct -> Just (flattenComplexElement ctx (Set.insert t visited) t ct)
+            Nothing -> Nothing
+        _ -> Nothing
+  in FlatChild
+    { flatChildName     = childName
+    , flatChildXmlName  = childName
+    , flatChildType     = if mFlatElem == Nothing then mCt else Nothing
+    , flatChildComplex  = mFlatElem
+    , flatChildOptional = False
+    , flatChildIsList   = False
+    }
 
 -- =========================================================
---  Any / AnyAttribute
+--  TH codegen helpers (inlined from GenerateBootstrap)
 -- =========================================================
 
-convertAny :: G.Any -> B.Any
-convertAny a = B.Any
-  { B.anyNamespace = G.anyNamespace (a :: G.Any)
-  , B.anyNotNamespace = G.anyNotNamespace a
-  , B.anyProcessContents = G.anyProcessContents a
-  , B.anyNotQName = Nothing    -- G2 Any has no notQName
-  , B.anyMinOccurs = Nothing   -- G2 Any has no minOccurs
-  , B.anyMaxOccurs = Nothing   -- G2 Any has no maxOccurs
-  , B.anyId = G.anyId (a :: G.Any)
-  , B.anyAnnotation = Just (convertAnnotation (G.anyAnnotation (a :: G.Any)))
-  }
+genFlatElement :: FlatElement -> Q [Dec]
+genFlatElement fe
+  | flatElemIsSimple fe && null (flatElemAttrs fe) = genSimpleElement fe
+  | otherwise = genComplexFlatElement fe
 
-convertAnyAttribute :: G.AnyAttribute -> B.AnyAttribute
-convertAnyAttribute aa = B.AnyAttribute
-  { B.anyAttributeNamespace = G.anyAttributeNamespace aa
-  , B.anyAttributeNotNamespace = G.anyAttributeNotNamespace aa
-  , B.anyAttributeProcessContents = G.anyAttributeProcessContents aa
-  , B.anyAttributeNotQName = G.anyAttributeNotQName aa
-  , B.anyAttributeId = G.anyAttributeId (aa :: G.AnyAttribute)
-  , B.anyAttributeAnnotation = Just (convertAnnotation (G.anyAttributeAnnotation (aa :: G.AnyAttribute)))
-  }
+genSimpleElement :: FlatElement -> Q [Dec]
+genSimpleElement fe = do
+  let baseName     = TH.mkName (toHsName' (flatElemName fe))
+      typeName     = baseName
+      parserName   = TH.mkName $ "parse"  ++ TH.nameBase baseName
+      rendererName = TH.mkName $ "render" ++ TH.nameBase baseName
+      fieldName    = TH.mkName "_content"
+      fieldType    = TH.ConT (TH.mkName "T.Text")
+      xmlElement   = TH.ConT (TH.mkName "Data.XML.Types.Element")
+      validTy      = TH.ConT (TH.mkName "XSD.Helpers.Validation")
+      dataDec = TH.NewtypeD [] typeName [] Nothing
+                  (TH.RecC typeName [(fieldName, TH.Bang TH.NoSourceUnpackedness TH.NoSourceStrictness, fieldType)])
+                  [TH.DerivClause Nothing [TH.ConT (TH.mkName "Show"), TH.ConT (TH.mkName "Eq")]]
+      parseSig = TH.SigD parserName (TH.ArrowT `TH.AppT` xmlElement `TH.AppT` (validTy `TH.AppT` TH.ConT typeName))
+      parseFun = TH.FunD parserName [TH.Clause [TH.VarP (TH.mkName "el")] (TH.NormalB (parseSimpleBody fe typeName)) []]
+      renderSig = TH.SigD rendererName (TH.ArrowT `TH.AppT` TH.ConT typeName `TH.AppT` xmlElement)
+      renderFun = TH.FunD rendererName [TH.Clause [TH.ConP typeName [] [TH.VarP (TH.mkName "c")]] (TH.NormalB (renderSimpleBody fe)) []]
+      inst = mkXsdParseableInstance typeName parserName rendererName
+  pure [dataDec, parseSig, parseFun, renderSig, renderFun, inst]
 
--- =========================================================
---  Group
--- =========================================================
+genComplexFlatElement :: FlatElement -> Q [Dec]
+genComplexFlatElement fe = do
+  let baseName     = TH.mkName (toHsName' (flatElemName fe))
+      typeName     = baseName
+      parserName   = TH.mkName $ "parse"  ++ TH.nameBase baseName
+      rendererName = TH.mkName $ "render" ++ TH.nameBase baseName
+      xmlElement   = TH.ConT (TH.mkName "Data.XML.Types.Element")
+      validTy      = TH.ConT (TH.mkName "XSD.Helpers.Validation")
 
-convertGroup :: G.Group -> B.Group
-convertGroup g = B.Group
-  { B.groupName = G.groupName (g :: G.Group)
-  , B.groupRef = Just (G.groupRef g)
-  , B.groupMinOccurs = Nothing
-  , B.groupMaxOccurs = Nothing
-  , B.groupId = Nothing
-  , B.groupAnnotation = Just (convertAnnotation (G.groupAnnotation (g :: G.Group)))
-  , B.groupContent = Nothing    -- G2 Group has no all/choice/sequence
-  }
+      mkAttrField attr =
+        let fldName  = TH.mkName $ toFieldName (flatElemName fe) (flatAttrName attr)
+            baseType = xsdTypeToHaskell (flatAttrType attr)
+            fldType
+              | flatAttrRequired attr = baseType
+              | otherwise             = TH.AppT (TH.ConT (TH.mkName "Maybe")) baseType
+        in (fldName, TH.Bang TH.NoSourceUnpackedness TH.NoSourceStrictness, fldType)
 
--- =========================================================
---  Annotation
--- =========================================================
+      mkRecField child =
+        let fldName  = TH.mkName $ toChildFieldName fe child
+            baseType
+              | isComplexFlatChild child = TH.ConT (TH.mkName (toHsName' (flatChildName child)))
+              | otherwise                = xsdTypeToHaskell (flatChildType child)
+            fldType
+              | flatChildIsList child   = TH.AppT TH.ListT baseType
+              | flatChildOptional child = TH.AppT (TH.ConT (TH.mkName "Maybe")) baseType
+              | otherwise               = baseType
+        in (fldName, TH.Bang TH.NoSourceUnpackedness TH.NoSourceStrictness, fldType)
 
-convertAnnotation :: G.Annotation -> B.Annotation
-convertAnnotation _ann = B.Annotation
-  { B.annotationId = Nothing
-  , B.annotationChildren = []
-  }
+      recFields = map mkAttrField (flatElemAttrs fe) ++ map mkRecField (flatElemChildren fe)
+      dataDec = TH.DataD [] typeName [] Nothing
+                  [TH.RecC typeName recFields]
+                  [TH.DerivClause Nothing [TH.ConT (TH.mkName "Show"), TH.ConT (TH.mkName "Eq")]]
 
--- =========================================================
---  Identity constraints
--- =========================================================
+      parseSig = TH.SigD parserName (TH.ArrowT `TH.AppT` xmlElement `TH.AppT` (validTy `TH.AppT` TH.ConT typeName))
+      parseFun = TH.FunD parserName [TH.Clause [TH.VarP (TH.mkName "el")] (TH.NormalB (parseComplexBody fe typeName)) []]
 
-convertKey :: G.Key -> B.Key
-convertKey k = B.Key
-  { B.keyName = G.keyName (k :: G.Key)
-  , B.keyRef = G.keyRef (k :: G.Key)
-  , B.keyId = G.keyId (k :: G.Key)
-  , B.keyAnnotation = Nothing
-  , B.keySelector = Just (convertSelector (G.keySelector k))
-  , B.keyFields = [convertField (G.keyField k)]
-  }
+      renderSig = TH.SigD rendererName (TH.ArrowT `TH.AppT` TH.ConT typeName `TH.AppT` xmlElement)
+      hasAnyField = not (null (flatElemAttrs fe)) || not (null (flatElemChildren fe))
+      renderVarName = if hasAnyField then TH.mkName "v" else TH.mkName "_v"
+      renderFun = TH.FunD rendererName [TH.Clause [TH.VarP renderVarName] (TH.NormalB (renderComplexBody fe)) []]
 
-convertKeyRef :: G.Keyref -> B.KeyRef
-convertKeyRef kr = B.KeyRef
-  { B.keyRefName = G.keyrefName kr
-  , B.keyRefRefer = G.keyrefRefer kr
-  , B.keyRefRef = G.keyrefRef kr
-  , B.keyRefId = G.keyrefId (kr :: G.Keyref)
-  , B.keyRefAnnotation = Nothing
-  , B.keyRefSelector = Just (convertSelector (G.keyrefSelector kr))
-  , B.keyRefFields = [convertField (G.keyrefField kr)]
-  }
+      inst = mkXsdParseableInstance typeName parserName rendererName
+  pure [dataDec, parseSig, parseFun, renderSig, renderFun, inst]
 
-convertUnique :: G.Unique -> B.Unique
-convertUnique u = B.Unique
-  { B.uniqueName = G.uniqueName (u :: G.Unique)
-  , B.uniqueRef = G.uniqueRef (u :: G.Unique)
-  , B.uniqueId = G.uniqueId (u :: G.Unique)
-  , B.uniqueAnnotation = Nothing
-  , B.uniqueSelector = Just (convertSelector (G.uniqueSelector u))
-  , B.uniqueFields = [convertField (G.uniqueField u)]
-  }
+mkXsdParseableInstance :: TH.Name -> TH.Name -> TH.Name -> TH.Dec
+mkXsdParseableInstance typeName parserName rendererName =
+  TH.InstanceD Nothing []
+    (TH.AppT (TH.ConT (TH.mkName "XSD.Helpers.XSDParseable")) (TH.ConT typeName))
+    [ TH.FunD (TH.mkName "parseXML")  [TH.Clause [] (TH.NormalB (TH.VarE parserName)) []]
+    , TH.FunD (TH.mkName "renderXML") [TH.Clause [] (TH.NormalB (TH.VarE rendererName)) []]
+    ]
 
-convertSelector :: G.Selector -> B.Selector
-convertSelector s = B.Selector
-  { B.selectorXpath = G.selectorXpath s
-  , B.selectorXpathDefaultNamespace = G.selectorXpathDefaultNamespace s
-  , B.selectorId = G.selectorId (s :: G.Selector)
-  , B.selectorAnnotation = Nothing
-  }
+genSumTypeFromNames :: [Text] -> Q [Dec]
+genSumTypeFromNames names = do
+  let sumTyName    = TH.mkName "Root"
+      xmlElement   = TH.ConT (TH.mkName "Data.XML.Types.Element")
+      validTy      = TH.ConT (TH.mkName "XSD.Helpers.Validation")
+      parserName   = TH.mkName "parseRoot"
+      rendererName = TH.mkName "renderRoot"
 
-convertField :: G.Field -> B.Field
-convertField f = B.Field
-  { B.fieldXpath = G.fieldXpath f
-  , B.fieldXpathDefaultNamespace = G.fieldXpathDefaultNamespace f
-  , B.fieldId = G.fieldId (f :: G.Field)
-  , B.fieldAnnotation = Nothing
-  }
+      mkCon n =
+        let hsName  = toHsName' n
+            conName = TH.mkName $ "Root" ++ hsName
+        in TH.NormalC conName [(TH.Bang TH.NoSourceUnpackedness TH.NoSourceStrictness, TH.ConT (TH.mkName hsName))]
 
--- =========================================================
---  Import / Include / Redefine / Override / Notation
--- =========================================================
+      dataDec = TH.DataD [] sumTyName [] Nothing
+                  (map mkCon names)
+                  [TH.DerivClause Nothing [TH.ConT (TH.mkName "Show"), TH.ConT (TH.mkName "Eq")]]
 
-convertImport :: G.Import -> B.Import
-convertImport i = B.Import
-  { B.importNamespace = G.importNamespace i
-  , B.importSchemaLocation = G.importSchemaLocation i
-  , B.importId = G.importId (i :: G.Import)
-  , B.importAnnotation = Nothing
-  }
+      mkMatchN n =
+        let xmlName  = T.unpack n
+            hsName   = toHsName' n
+            conName  = TH.mkName $ "Root" ++ hsName
+            parserN  = TH.mkName $ "parse" ++ hsName
+            matchElVar = TH.mkName "el"
+            body = TH.InfixE
+              (Just (TH.ConE conName))
+              (TH.VarE (TH.mkName "fmap"))
+              (Just (TH.AppE (TH.VarE parserN) (TH.VarE matchElVar)))
+        in TH.Match (TH.LitP (TH.StringL xmlName)) (TH.NormalB body) []
 
-convertInclude :: G.Include -> B.Include
-convertInclude i = B.Include
-  { B.includeSchemaLocation = G.includeSchemaLocation i
-  , B.includeId = G.includeId (i :: G.Include)
-  , B.includeAnnotation = Nothing
-  }
+      elVar       = TH.mkName "el"
+      allNamesStr = map T.unpack names
+      fallback    =
+        let errExpr = TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.vError"))
+              (TH.InfixE
+                (Just (TH.LitE (TH.StringL ("Expected one of " ++ show allNamesStr ++ " but got <"))))
+                (TH.VarE (TH.mkName "++"))
+                (Just (TH.InfixE
+                  (Just (TH.AppE (TH.VarE (TH.mkName "T.unpack"))
+                                 (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.localName")) (TH.VarE elVar))))
+                  (TH.VarE (TH.mkName "++"))
+                  (Just (TH.LitE (TH.StringL ">"))))))
+        in TH.Match TH.WildP (TH.NormalB errExpr) []
 
-convertRedefine :: G.Redefine -> B.Redefine
-convertRedefine r = B.Redefine
-  { B.redefineSchemaLocation = G.redefineSchemaLocation r
-  , B.redefineId = G.redefineId (r :: G.Redefine)
-  , B.redefineChildren = concat
-      [ maybe [] (\x -> [B.SCAnnotation (convertAnnotation x)]) (G.redefineAnnotation r)
-      , maybe [] (\x -> [B.SCSimpleType (convertSimpleType x)]) (G.redefineSimpleType r)
-      , maybe [] (\x -> [B.SCComplexType (convertComplexType x)]) (G.redefineComplexType r)
-      , maybe [] (\x -> [B.SCGroup (convertGroup x)]) (G.redefineGroup r)
-      , maybe [] (\x -> [B.SCAttributeGroup (convertAttributeGroup x)]) (G.redefineAttributeGroup r)
-      ]
-  }
+      parseSig = TH.SigD parserName (TH.ArrowT `TH.AppT` xmlElement `TH.AppT` (validTy `TH.AppT` TH.ConT sumTyName))
+      parseFun = TH.FunD parserName
+        [ TH.Clause [TH.VarP elVar]
+            (TH.NormalB (TH.CaseE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.localName")) (TH.VarE elVar))
+                                  (map mkMatchN names ++ [fallback])))
+            []
+        ]
 
-convertOverride :: G.Override -> B.Override
-convertOverride o = B.Override
-  { B.overrideSchemaLocation = G.overrideSchemaLocation o
-  , B.overrideId = G.overrideId (o :: G.Override)
-  , B.overrideAnnotation = Just (convertAnnotation (G.overrideAnnotation (o :: G.Override)))
-  , B.overrideChildren = concat
-      [ maybe [] (\x -> [B.SCSimpleType (convertSimpleType x)]) (G.overrideSimpleType o)
-      , maybe [] (\x -> [B.SCComplexType (convertComplexType x)]) (G.overrideComplexType o)
-      , maybe [] (\x -> [B.SCGroup (convertGroup x)]) (G.overrideGroup o)
-      , maybe [] (\x -> [B.SCAttributeGroup (convertAttributeGroup x)]) (G.overrideAttributeGroup o)
-      , maybe [] (\x -> [B.SCElement (convertElement x)]) (G.overrideElement o)
-      , maybe [] (\x -> [B.SCAttribute (convertAttribute x)]) (G.overrideAttribute o)
-      , maybe [] (\x -> [B.SCNotation (convertNotation x)]) (G.overrideNotation o)
-      ]
-  }
+      mkRenderClauseN n =
+        let hsName   = toHsName' n
+            conName  = TH.mkName $ "Root" ++ hsName
+            rendName = TH.mkName $ "render" ++ hsName
+            xName    = TH.mkName "x"
+        in TH.Clause [TH.ConP conName [] [TH.VarP xName]] (TH.NormalB (TH.AppE (TH.VarE rendName) (TH.VarE xName))) []
 
-convertNotation :: G.Notation -> B.Notation
-convertNotation n = B.Notation
-  { B.notationName = G.notationName (n :: G.Notation)
-  , B.notationPublic = G.notationPublic (n :: G.Notation)
-  , B.notationSystem = G.notationSystem (n :: G.Notation)
-  , B.notationId = G.notationId (n :: G.Notation)
-  , B.notationAnnotation = Just (convertAnnotation (G.notationAnnotation (n :: G.Notation)))
-  }
+      renderSig = TH.SigD rendererName (TH.ArrowT `TH.AppT` TH.ConT sumTyName `TH.AppT` xmlElement)
+      renderFun = TH.FunD rendererName (map mkRenderClauseN names)
 
-convertDefaultOpenContent :: G.DefaultOpenContent -> B.DefaultOpenContent
-convertDefaultOpenContent d = B.DefaultOpenContent
-  { B.defaultOpenContentAppliesToEmpty = fmap boolToText (G.defaultOpenContentAppliesToEmpty d)
-  , B.defaultOpenContentMode = G.defaultOpenContentMode d
-  , B.defaultOpenContentId = G.defaultOpenContentId (d :: G.DefaultOpenContent)
-  , B.defaultOpenContentAnnotation = Nothing
-  , B.defaultOpenContentAny = Just (convertAny (G.defaultOpenContentAny d))
-  }
+      inst = mkXsdParseableInstance sumTyName parserName rendererName
+
+  pure [dataDec, parseSig, parseFun, renderSig, renderFun, inst]
 
 -- =========================================================
---  AltType
+--  Parse body generation
 -- =========================================================
 
-convertAltType :: G.Alternative -> B.AltType
-convertAltType alt = B.AltType
-  { B.altTypeTest = G.alternativeTest alt
-  , B.altTypeType = G.alternativeType (alt :: G.Alternative)
-  , B.altTypeXpathDefaultNamespace = G.alternativeXpathDefaultNamespace alt
-  , B.altTypeId = G.alternativeId (alt :: G.Alternative)
-  , B.altTypeAnnotation = Nothing
-  , B.altTypeSimpleType = fmap convertSimpleType (G.alternativeSimpleType alt)
-  , B.altTypeComplexType = Nothing  -- G2 has complexType :: Maybe Text, not ComplexType
-  }
+parseSimpleBody :: FlatElement -> TH.Name -> TH.Exp
+parseSimpleBody fe typeName =
+  let elVar  = TH.mkName "el"
+      checkE = TH.AppE (TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.checkElement"))
+                                          (TH.LitE (TH.StringL (T.unpack (flatElemXmlName fe)))))
+                                 (TH.LitE (TH.IntegerL 0)))
+                        (TH.VarE elVar)
+      body   = TH.AppE (TH.ConE (TH.mkName "XSD.Helpers.Success"))
+                        (TH.AppE (TH.ConE typeName) (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.nodeContentToText")) (TH.VarE elVar)))
+  in TH.InfixE (Just checkE) (TH.VarE (TH.mkName "*>")) (Just body)
+
+parseComplexBody :: FlatElement -> TH.Name -> TH.Exp
+parseComplexBody fe typeName =
+  let elVar = TH.mkName "el"
+      parseSeqChildren seqExpr =
+        TH.AppE (TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.parseSequenceChildren"))
+                                   (TH.LitE (TH.StringL (T.unpack (flatElemXmlName fe)))))
+                          (TH.VarE elVar))
+                 seqExpr
+
+      mkAttrSeqExpr attr =
+        let attrNameStr  = TH.LitE (TH.StringL (T.unpack (flatAttrName attr)))
+            isPlainText  = xsdTypeParserName (flatAttrType attr) == "Just"
+        in TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.seqLift")) $
+           if flatAttrRequired attr
+           then if isPlainText
+                then TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.getAttr")) attrNameStr) (TH.VarE elVar)
+                else TH.AppE (TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.getAttrAs")) attrNameStr)
+                                       (TH.VarE (TH.mkName (xsdTypeParserName (flatAttrType attr)))))
+                              (TH.VarE elVar)
+           else if isPlainText
+                then TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.getOptionalAttr")) attrNameStr) (TH.VarE elVar)
+                else TH.AppE (TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.getOptionalAttrAs")) attrNameStr)
+                                       (TH.VarE (TH.mkName (xsdTypeParserName (flatAttrType attr)))))
+                              (TH.VarE elVar)
+
+      allExprs = map mkAttrSeqExpr (flatElemAttrs fe) ++ map mkSeqExpr (flatElemChildren fe)
+
+  in case allExprs of
+       [] -> parseSeqChildren (TH.AppE (TH.VarE (TH.mkName "pure")) (TH.ConE typeName))
+       (firstExpr : restExprs) ->
+         let applicativeChain = foldl
+               (\acc p -> TH.InfixE (Just acc) (TH.VarE (TH.mkName "<*>")) (Just p))
+               (TH.InfixE (Just (TH.ConE typeName)) (TH.VarE (TH.mkName "<$>")) (Just firstExpr))
+               restExprs
+         in parseSeqChildren applicativeChain
+
+mkSeqExpr :: FlatChild -> TH.Exp
+mkSeqExpr child
+  | flatChildIsList child && flatChildOptional child && isComplexFlatChild child =
+      mk "XSD.Helpers.seqOptionalListComplex" (Just ("parse" ++ toHsName' (flatChildName child)))
+  | flatChildIsList child && flatChildOptional child =
+      mk "XSD.Helpers.seqOptionalList" (Just (xsdTypeParserName (flatChildType child)))
+  | flatChildIsList child && isComplexFlatChild child =
+      mk "XSD.Helpers.seqListComplex" (Just ("parse" ++ toHsName' (flatChildName child)))
+  | flatChildIsList child =
+      mk "XSD.Helpers.seqList" (Just (xsdTypeParserName (flatChildType child)))
+  | flatChildOptional child && isComplexFlatChild child =
+      mk "XSD.Helpers.seqOptionalComplex" (Just ("parse" ++ toHsName' (flatChildName child)))
+  | flatChildOptional child =
+      mk "XSD.Helpers.seqOptional" (Just (xsdTypeParserName (flatChildType child)))
+  | isComplexFlatChild child =
+      mk "XSD.Helpers.seqRequiredComplex" (Just ("parse" ++ toHsName' (flatChildName child)))
+  | otherwise =
+      mk "XSD.Helpers.seqRequired" (Just (xsdTypeParserName (flatChildType child)))
+  where
+    xmlNameLit = TH.LitE (TH.StringL (T.unpack (flatChildXmlName child)))
+    mk fn mParser =
+      TH.AppE (TH.AppE (TH.VarE (TH.mkName fn)) xmlNameLit)
+              (TH.VarE (TH.mkName (fromMaybe "Just" mParser)))
+
+isComplexFlatChild :: FlatChild -> Bool
+isComplexFlatChild child = flatChildComplex child /= Nothing
 
 -- =========================================================
---  Helpers
+--  Render body generation
 -- =========================================================
 
-boolToText :: Bool -> Text
-boolToText True = "true"
-boolToText False = "false"
+renderSimpleBody :: FlatElement -> TH.Exp
+renderSimpleBody fe =
+  TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.textElement"))
+                    (TH.LitE (TH.StringL (T.unpack (flatElemXmlName fe)))))
+           (TH.VarE (TH.mkName "c"))
+
+renderComplexBody :: FlatElement -> TH.Exp
+renderComplexBody fe =
+  let vName    = TH.mkName "v"
+      attrs    = flatElemAttrs fe
+      children = flatElemChildren fe
+      hasList      = any flatChildIsList children
+      hasOptional  = any flatChildOptional children
+      needsConcat  = hasList || hasOptional
+
+      mkRequiredExpr child
+        | isComplexFlatChild child =
+            let fldName       = TH.mkName $ toChildFieldName fe child
+                fieldVal      = TH.AppE (TH.VarE fldName) (TH.VarE vName)
+                childRendName = TH.mkName $ "render" ++ toHsName' (flatChildName child)
+            in TH.AppE (TH.VarE childRendName) fieldVal
+        | otherwise =
+            let fldName  = TH.mkName $ toChildFieldName fe child
+                fieldVal = TH.AppE (TH.VarE fldName) (TH.VarE vName)
+                rendered = xsdTypeRenderer (flatChildType child) fieldVal
+            in TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.textElement"))
+                                 (TH.LitE (TH.StringL (T.unpack (flatChildXmlName child)))))
+                        rendered
+
+      mkChildListExpr child
+        | flatChildIsList child =
+            let fldName  = TH.mkName $ toChildFieldName fe child
+                fieldVal = TH.AppE (TH.VarE fldName) (TH.VarE vName)
+                mapFn
+                  | isComplexFlatChild child =
+                      TH.VarE (TH.mkName $ "render" ++ toHsName' (flatChildName child))
+                  | otherwise =
+                      let xName    = TH.mkName "x"
+                          rendered = xsdTypeRenderer (flatChildType child) (TH.VarE xName)
+                          body     = TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.textElement"))
+                                                       (TH.LitE (TH.StringL (T.unpack (flatChildXmlName child)))))
+                                              rendered
+                      in TH.LamE [TH.VarP xName] body
+            in TH.AppE (TH.AppE (TH.VarE (TH.mkName "map")) mapFn) fieldVal
+        | flatChildOptional child =
+            let fldName  = TH.mkName $ toChildFieldName fe child
+                fieldVal = TH.AppE (TH.VarE fldName) (TH.VarE vName)
+                xName    = TH.mkName "x"
+                renderX
+                  | isComplexFlatChild child =
+                      TH.AppE (TH.VarE (TH.mkName $ "render" ++ toHsName' (flatChildName child))) (TH.VarE xName)
+                  | otherwise =
+                      let rendered = xsdTypeRenderer (flatChildType child) (TH.VarE xName)
+                      in TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.textElement"))
+                                           (TH.LitE (TH.StringL (T.unpack (flatChildXmlName child)))))
+                                  rendered
+                singletonLam = TH.LamE [TH.VarP xName] (TH.ListE [renderX])
+            in TH.AppE (TH.AppE (TH.AppE (TH.VarE (TH.mkName "maybe"))
+                                          (TH.ListE []))
+                                  singletonLam)
+                        fieldVal
+        | otherwise = TH.ListE [mkRequiredExpr child]
+
+      childExprs
+        | needsConcat =
+            TH.AppE (TH.VarE (TH.mkName "concat"))
+                     (TH.ListE (map mkChildListExpr children))
+        | otherwise =
+            TH.ListE (map mkRequiredExpr children)
+
+      mkAttrRenderExpr attr =
+        let fldName   = TH.mkName $ toFieldName (flatElemName fe) (flatAttrName attr)
+            fieldVal  = TH.AppE (TH.VarE fldName) (TH.VarE vName)
+            attrNmStr = TH.LitE (TH.StringL (T.unpack (flatAttrName attr)))
+            renderVal v = xsdTypeRenderer (flatAttrType attr) v
+        in if flatAttrRequired attr
+           then TH.ListE [TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.mkAttr")) attrNmStr) (renderVal fieldVal)]
+           else let xName = TH.mkName "x"
+                    lam   = TH.LamE [TH.VarP xName] (TH.ListE [TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.mkAttr")) attrNmStr) (renderVal (TH.VarE xName))])
+                in TH.AppE (TH.AppE (TH.AppE (TH.VarE (TH.mkName "maybe")) (TH.ListE [])) lam) fieldVal
+
+      hasOptionalAttrs = any (not . flatAttrRequired) attrs
+      attrListExpr
+        | hasOptionalAttrs =
+            TH.AppE (TH.VarE (TH.mkName "concat")) (TH.ListE (map mkAttrRenderExpr attrs))
+        | otherwise =
+            TH.ListE (map (\attr ->
+              let fldName   = TH.mkName $ toFieldName (flatElemName fe) (flatAttrName attr)
+                  fieldVal  = TH.AppE (TH.VarE fldName) (TH.VarE vName)
+                  attrNmStr = TH.LitE (TH.StringL (T.unpack (flatAttrName attr)))
+                  rendered  = xsdTypeRenderer (flatAttrType attr) fieldVal
+              in TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.mkAttr")) attrNmStr) rendered
+            ) attrs)
+
+  in if null attrs
+     then TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.wrapElement"))
+                             (TH.LitE (TH.StringL (T.unpack (flatElemXmlName fe)))))
+                   childExprs
+     else TH.AppE (TH.AppE (TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.wrapElementAttrs"))
+                                      (TH.LitE (TH.StringL (T.unpack (flatElemXmlName fe)))))
+                             attrListExpr)
+                   childExprs
+
+-- =========================================================
+--  XSD type mapping
+-- =========================================================
+
+xsdTypeToHaskell :: Maybe Text -> TH.Type
+xsdTypeToHaskell Nothing      = TH.ConT (TH.mkName "T.Text")
+xsdTypeToHaskell (Just local) = case local of
+  "string"  -> TH.ConT (TH.mkName "T.Text")
+  "int"     -> TH.ConT (TH.mkName "Int")
+  "integer" -> TH.ConT (TH.mkName "Int")
+  "long"    -> TH.ConT (TH.mkName "Int")
+  "short"   -> TH.ConT (TH.mkName "Int")
+  "byte"    -> TH.ConT (TH.mkName "Int")
+  "boolean" -> TH.ConT (TH.mkName "Bool")
+  "double"  -> TH.ConT (TH.mkName "Double")
+  "float"   -> TH.ConT (TH.mkName "Double")
+  "decimal" -> TH.ConT (TH.mkName "Double")
+  _         -> TH.ConT (TH.mkName "T.Text")
+
+xsdTypeParserName :: Maybe Text -> String
+xsdTypeParserName Nothing      = "Just"
+xsdTypeParserName (Just local) = case local of
+  "string"  -> "Just"
+  "int"     -> "XSD.Helpers.parseXsInt"
+  "integer" -> "XSD.Helpers.parseXsInt"
+  "long"    -> "XSD.Helpers.parseXsInt"
+  "short"   -> "XSD.Helpers.parseXsInt"
+  "byte"    -> "XSD.Helpers.parseXsInt"
+  "boolean" -> "XSD.Helpers.parseXsBool"
+  "double"  -> "XSD.Helpers.parseXsDouble"
+  "float"   -> "XSD.Helpers.parseXsDouble"
+  "decimal" -> "XSD.Helpers.parseXsDouble"
+  _         -> "Just"
+
+xsdTypeRenderer :: Maybe Text -> TH.Exp -> TH.Exp
+xsdTypeRenderer Nothing    val = val
+xsdTypeRenderer (Just loc) val = case loc of
+  "string"  -> val
+  "int"     -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsInt"))    val
+  "integer" -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsInt"))    val
+  "long"    -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsInt"))    val
+  "short"   -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsInt"))    val
+  "byte"    -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsInt"))    val
+  "boolean" -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsBool"))   val
+  "double"  -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsDouble")) val
+  "float"   -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsDouble")) val
+  "decimal" -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsDouble")) val
+  _         -> val
+
+-- =========================================================
+--  Name helpers
+-- =========================================================
+
+-- | Convert XSD element name (Text) to Haskell type name (String).
+toHsName' :: Text -> String
+toHsName' = T.unpack . capitalizeT . T.map (\b -> if b == '-' then '_' else b)
+
+-- | String variant used in flattening traversal for Set lookups.
+toHsName :: String -> String
+toHsName []       = []
+toHsName (c : cs) = toUpper c : cs
+
+toFieldName :: Text -> Text -> String
+toFieldName parent child =
+  let p   = T.map (\b -> if b == '-' then '_' else b) parent
+      c   = capitalizeT (T.map (\b -> if b == '-' then '_' else b) child)
+      raw = T.append p c
+  in T.unpack (lowercaseFirstT raw)
+
+toChildFieldName :: FlatElement -> FlatChild -> String
+toChildFieldName parent child =
+  let base = toFieldName (flatElemName parent) (flatChildName child)
+  in if flatChildIsList child then base ++ "s" else base
+
+capitalizeT :: Text -> Text
+capitalizeT txt = case T.uncons txt of
+  Nothing        -> ""
+  Just (c, rest) -> T.cons (toUpper c) rest
+
+lowercaseFirstT :: Text -> Text
+lowercaseFirstT txt = case T.uncons txt of
+  Nothing        -> ""
+  Just (c, rest) -> T.cons (toLower c) rest

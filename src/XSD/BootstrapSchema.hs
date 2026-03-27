@@ -703,9 +703,9 @@ parseComplexType c = ComplexType
 parseComplexTypeContent :: Cursor -> Maybe ComplexTypeContent
 parseComplexTypeContent c
   | not (null (childrenOf "simpleContent" c)) =
-      Just $ CTSimpleContent (parseSimpleContent (head (childrenOf "simpleContent" c)))
+      CTSimpleContent . parseSimpleContent <$> listToMaybe (childrenOf "simpleContent" c)
   | not (null (childrenOf "complexContent" c)) =
-      Just $ CTComplexContent (parseComplexContent (head (childrenOf "complexContent" c)))
+      CTComplexContent . parseComplexContent <$> listToMaybe (childrenOf "complexContent" c)
   | otherwise =
       case parseContentModelFromChildren c of
         Just cm -> Just $ CTDirect cm
@@ -723,12 +723,10 @@ parseSimpleContent c = SimpleContent
   }
 
 parseSimpleContentChild :: Cursor -> SimpleContentChild
-parseSimpleContentChild c
-  | not (null (childrenOf "restriction" c)) =
-      SCCRestriction (parseRestriction (head (childrenOf "restriction" c)))
-  | not (null (childrenOf "extension" c)) =
-      SCCExtension (parseExtension (head (childrenOf "extension" c)))
-  | otherwise = error "simpleContent must have restriction or extension child"
+parseSimpleContentChild c = case (listToMaybe (childrenOf "restriction" c), listToMaybe (childrenOf "extension" c)) of
+  (Just r, _) -> SCCRestriction (parseRestriction r)
+  (_, Just e) -> SCCExtension   (parseExtension e)
+  _           -> error "simpleContent must have restriction or extension child"
 
 -- =========================================================
 --  Parser: Complex Content
@@ -743,12 +741,10 @@ parseComplexContent c = ComplexContent
   }
 
 parseComplexContentChild :: Cursor -> ComplexContentChild
-parseComplexContentChild c
-  | not (null (childrenOf "restriction" c)) =
-      CCCRestriction (parseRestriction (head (childrenOf "restriction" c)))
-  | not (null (childrenOf "extension" c)) =
-      CCCExtension (parseExtension (head (childrenOf "extension" c)))
-  | otherwise = error "complexContent must have restriction or extension child"
+parseComplexContentChild c = case (listToMaybe (childrenOf "restriction" c), listToMaybe (childrenOf "extension" c)) of
+  (Just r, _) -> CCCRestriction (parseRestriction r)
+  (_, Just e) -> CCCExtension   (parseExtension e)
+  _           -> error "complexContent must have restriction or extension child"
 
 -- =========================================================
 --  Parser: Extension
@@ -789,19 +785,16 @@ parseRestriction c = Restriction
 -- =========================================================
 
 parseContentModelFromChildren :: Cursor -> Maybe ContentModel
-parseContentModelFromChildren c
-  | not (null (childrenOf "sequence" c)) =
-      Just $ CMSequence (parseSequence (head (childrenOf "sequence" c)))
-  | not (null (childrenOf "choice" c)) =
-      Just $ CMChoice (parseChoice (head (childrenOf "choice" c)))
-  | not (null (childrenOf "all" c)) =
-      Just $ CMAll (parseAll (head (childrenOf "all" c)))
-  | not (null groupRefs) =
-      let g = head groupRefs
-      in Just $ CMGroupRef (maybe "" id (optAttrStrip "ref" g)) (optAttr "minOccurs" g) (optAttr "maxOccurs" g)
-  | otherwise = Nothing
+parseContentModelFromChildren c =
+  (CMSequence . parseSequence <$> listToMaybe (childrenOf "sequence" c))
+  `firstFound` (CMChoice . parseChoice <$> listToMaybe (childrenOf "choice" c))
+  `firstFound` (CMAll . parseAll <$> listToMaybe (childrenOf "all" c))
+  `firstFound` (listToMaybe groupRefs >>= \g ->
+    Just $ CMGroupRef (maybe "" id (optAttrStrip "ref" g)) (optAttr "minOccurs" g) (optAttr "maxOccurs" g))
   where
     groupRefs = filter (\g -> optAttrStrip "ref" g /= Nothing) (childrenOf "group" c)
+    firstFound (Just x) _ = Just x
+    firstFound Nothing  y = y
 
 -- =========================================================
 --  Parser: Sequence
@@ -892,11 +885,13 @@ parseGroup c = Group
   }
 
 parseGroupContent :: Cursor -> Maybe GroupContent
-parseGroupContent c
-  | not (null (childrenOf "all" c))      = Just $ GAll (parseAll (head (childrenOf "all" c)))
-  | not (null (childrenOf "choice" c))   = Just $ GChoice (parseChoice (head (childrenOf "choice" c)))
-  | not (null (childrenOf "sequence" c)) = Just $ GSequence (parseSequence (head (childrenOf "sequence" c)))
-  | otherwise = Nothing
+parseGroupContent c =
+  (GAll . parseAll <$> listToMaybe (childrenOf "all" c))
+  `firstFound` (GChoice . parseChoice <$> listToMaybe (childrenOf "choice" c))
+  `firstFound` (GSequence . parseSequence <$> listToMaybe (childrenOf "sequence" c))
+  where
+    firstFound (Just x) _ = Just x
+    firstFound Nothing  y = y
 
 -- =========================================================
 --  Parser: Attribute Group
@@ -959,15 +954,11 @@ parseSimpleType c = SimpleType
   }
 
 parseSimpleTypeContent :: Cursor -> SimpleTypeContent
-parseSimpleTypeContent c
-  | not (null (childrenOf "restriction" c)) =
-      STRestriction (parseSimpleRestriction (head (childrenOf "restriction" c)))
-  | not (null (childrenOf "union" c)) =
-      STUnion (parseUnion (head (childrenOf "union" c)))
-  | not (null (childrenOf "list" c)) =
-      STList (parseList (head (childrenOf "list" c)))
-  | otherwise =
-      STRestriction (SimpleRestriction Nothing Nothing Nothing Nothing [])
+parseSimpleTypeContent c = case (listToMaybe (childrenOf "restriction" c), listToMaybe (childrenOf "union" c), listToMaybe (childrenOf "list" c)) of
+  (Just r, _, _) -> STRestriction (parseSimpleRestriction r)
+  (_, Just u, _) -> STUnion (parseUnion u)
+  (_, _, Just l) -> STList (parseList l)
+  _              -> STRestriction (SimpleRestriction Nothing Nothing Nothing Nothing [])
 
 parseSimpleRestriction :: Cursor -> SimpleRestriction
 parseSimpleRestriction c = SimpleRestriction

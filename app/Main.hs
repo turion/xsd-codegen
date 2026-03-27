@@ -4,8 +4,8 @@ module Main where
 
 import Options.Applicative
 import qualified Data.Text.IO as TIO
-import XSD.Parse (parseSchema)
-import XSD.Generate (generateHaskellCode)
+import XSD.BootstrapSchema (parseSchema)
+import XSD.GenerateBootstrap (generateHaskellCode)
 import Language.Haskell.TH.Syntax (runQ)
 import Data.Char (isAlphaNum, isAsciiUpper, toUpper)
 import System.FilePath (takeDirectory, takeBaseName, (</>), takeExtension)
