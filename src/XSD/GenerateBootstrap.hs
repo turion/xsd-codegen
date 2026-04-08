@@ -274,15 +274,18 @@ resolveExtension ctx visited ext =
 -- | Resolve a restriction.
 -- Inherits attributes from the base type, then applies the restriction's
 -- own attribute declarations:
---   * Attributes with use="prohibited" are removed
---   * Re-declared attributes override the base version
---   * New attributes are added
+--   * Attributes with use="prohibited" are removed from the result type.
+--   * Re-declared attributes (with a new use= or type=) override the base
+--     version, including making an optional base attr required via
+--     use="required".
+--   * The restriction's own content model is used when present; otherwise
+--     the base content model is inherited.
 resolveRestriction :: ResolveCtx -> Set.Set Text -> XSD.Restriction
                    -> ([FlatAttr], Maybe XSD.ContentModel)
 resolveRestriction ctx visited restr =
   let -- Get the base type's attributes
       baseName = XSD.restrictionBase restr
-      (baseAttrs, _baseCM) = case baseName of
+      (baseAttrs, baseCM) = case baseName of
         Just bn -> case Map.lookup bn (ctxComplexTypes ctx) of
           Just baseCt
             | not (Set.member bn visited) ->
@@ -291,55 +294,74 @@ resolveRestriction ctx visited restr =
         Nothing -> ([], Nothing)
       -- Get the restriction's own attribute declarations
       restrAttrDecls = XSD.restrictionAttrDecls restr
-      -- Find prohibited attribute names
+      -- Collect names of attributes that are explicitly prohibited
       prohibitedNames = Set.fromList
-        [ fromMaybe "" (XSD.attributeName a)
+        [ fromMaybe (fromMaybe "" (XSD.attributeRef a)) (XSD.attributeName a)
         | AOAttribute a <- restrAttrDecls
         , XSD.attributeUse a == Just "prohibited"
         ]
-      -- Find re-declared (non-prohibited) attribute names
+      -- Collect names of attributes that are re-declared (non-prohibited)
       redeclaredNames = Set.fromList
         [ fromMaybe "" (XSD.attributeName a)
         | AOAttribute a <- restrAttrDecls
         , XSD.attributeUse a /= Just "prohibited"
         ]
-      -- Filter base attrs: remove prohibited and redeclared
-      filteredBaseAttrs = filter (\fa ->
-        not (Set.member (flatAttrName fa) prohibitedNames) &&
-        not (Set.member (flatAttrName fa) redeclaredNames)
-        ) baseAttrs
-      -- Resolve the restriction's own non-prohibited attrs
+      -- Keep base attrs that are neither prohibited nor redeclared
+      filteredBaseAttrs =
+        [ fa
+        | fa <- baseAttrs
+        , not (Set.member (flatAttrName fa) prohibitedNames)
+        , not (Set.member (flatAttrName fa) redeclaredNames)
+        ]
+      -- Resolve the restriction's own non-prohibited attrs.
+      -- The restriction may make a base-optional attr required (use="required").
       restrAttrs = resolveAttrDecls ctx
         [ ad | ad <- restrAttrDecls
         , case ad of
             AOAttribute a -> XSD.attributeUse a /= Just "prohibited"
             _ -> True
         ]
-      cm = XSD.restrictionContentModel restr
+      cm = XSD.restrictionContentModel restr `firstJustCM` baseCM
   in (filteredBaseAttrs ++ restrAttrs, cm)
 
+-- | Pick the first non-Nothing content model.
+firstJustCM :: Maybe XSD.ContentModel -> Maybe XSD.ContentModel -> Maybe XSD.ContentModel
+firstJustCM (Just x) _ = Just x
+firstJustCM Nothing  y = y
+
 -- | Resolve attribute declarations, expanding attributeGroup references.
+-- Attributes with empty names (after ref-fallback) are silently dropped.
 resolveAttrDecls :: ResolveCtx -> [XSD.AttrOrAttrGroup] -> [FlatAttr]
 resolveAttrDecls ctx = concatMap resolve
   where
-    resolve (AOAttribute attr) = [flattenAttr attr]
+    resolve (AOAttribute attr) =
+      let fa = flattenAttr attr
+      in if T.null (flatAttrName fa) then [] else [fa]
     resolve (AOAttributeGroupRef ref) =
       case Map.lookup ref (ctxAttributeGroups ctx) of
         Just ag -> resolveAttrDecls ctx (XSD.agcAttributes (XSD.attributeGroupContent ag))
         Nothing -> []
 
 -- | Flatten an attribute.
+-- Uses 'attributeRef' as fallback when 'attributeName' is absent
+-- (e.g. @<xs:attribute ref="xml:lang"/>@).
 flattenAttr :: XSD.Attribute -> FlatAttr
 flattenAttr attr = FlatAttr
-  { flatAttrName = fromMaybe "" (XSD.attributeName attr)
+  { flatAttrName = fromMaybe (fromMaybe "" (XSD.attributeRef attr)) (XSD.attributeName attr)
   , flatAttrType = XSD.attributeType attr
   , flatAttrRequired = XSD.attributeUse attr == Just "required"
   }
 
 -- | Flatten a content model into FlatChild list.
+-- If the top-level sequence has minOccurs="0", all children become optional.
 flattenContentModel :: ResolveCtx -> Set.Set Text -> XSD.ContentModel -> [FlatChild]
 flattenContentModel ctx visited cm = case cm of
-  CMSequence sq -> concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
+  CMSequence sq ->
+    let children = concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
+        isSeqOpt = XSD.sequenceMinOccurs sq == Just "0"
+    in if isSeqOpt
+       then map (\fc -> fc { flatChildOptional = True }) children
+       else children
   CMChoice ch   -> flattenChoiceModel ctx visited ch
   CMAll al      -> concatMap (flattenAllChild ctx visited) (XSD.allChildren al)
   CMGroupRef ref minOcc maxOcc -> expandGroupRef ctx visited ref minOcc maxOcc
@@ -349,9 +371,13 @@ flattenSequenceChild ctx visited sc = case sc of
   SElement el -> [flattenChildElement ctx visited el]
   SSequence sq ->
     let children = concatMap (flattenSequenceChild ctx visited) (XSD.sequenceChildren sq)
-    in if isListMaxOccurs (XSD.sequenceMaxOccurs sq)
+        isSeqList = isListMaxOccurs (XSD.sequenceMaxOccurs sq)
+        isSeqOpt  = XSD.sequenceMinOccurs sq == Just "0"
+    in if isSeqList
        then map (\fc -> fc { flatChildIsList = True, flatChildOptional = True }) children
-       else children
+       else if isSeqOpt
+            then map (\fc -> fc { flatChildOptional = True }) children
+            else children
   SChoice ch -> flattenChoiceModel ctx visited ch
   SGroupRef ref minOcc maxOcc -> expandGroupRef ctx visited ref minOcc maxOcc
   SAny _any -> []
@@ -397,13 +423,16 @@ expandGroupRef ctx visited ref _minOcc maxOcc =
      else children
 
 -- | Flatten a child element.
+-- Note: minOccurs/maxOccurs live on the *reference* element (el), not the
+-- resolved definition (resolvedEl), so we check both.
 flattenChildElement :: ResolveCtx -> Set.Set Text -> XSD.Element -> FlatChild
 flattenChildElement ctx visited el =
   let resolvedEl = resolveElementRef ctx el
       childName = fromMaybe "" (XSD.elementName resolvedEl)
       mCt = getEffectiveComplexType ctx resolvedEl
-      isOpt = isOptionalElem resolvedEl
-      isList' = isListElem resolvedEl
+      -- minOccurs/maxOccurs come from the reference, not the definition
+      isOpt = isOptionalElem el || isOptionalElem resolvedEl
+      isList' = isListElem el || isListElem resolvedEl
       mFlatElem = case mCt of
         Just ct
           | not (Set.member childName visited) ->
@@ -907,7 +936,7 @@ generateHaskellCode moduleName schema = do
         ]
   decls <- genFromSchema schema
   let declsStr = pprint decls
-  pure $ T.pack $ header ++ declsStr
+  pure $ T.pack $ header ++ declsStr ++ "\n"
 
 -- | Generate TH declarations from a pre-flattened list of elements and
 -- root element names (for the sum type).  Used by Generate1/Generate2.
@@ -1003,4 +1032,4 @@ generateHaskellCodeFromFlat moduleName allFlat rootNames = do
         , ""
         ]
   decls <- genFromFlat allFlat rootNames
-  pure $ T.pack $ header ++ pprint decls
+  pure $ T.pack $ header ++ pprint decls ++ "\n"

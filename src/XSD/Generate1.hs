@@ -71,7 +71,7 @@ generateHaskellCodeFromFlat moduleName allFlat rootNames = do
         , ""
         ]
   decls <- genFromFlat allFlat rootNames
-  pure $ T.pack $ header ++ TH.pprint decls
+  pure $ T.pack $ header ++ TH.pprint decls ++ "\n"
 
 -- =========================================================
 --  Resolve context
@@ -86,10 +86,10 @@ data ResolveCtx = ResolveCtx
 
 mkResolveCtx :: G.Schema -> ResolveCtx
 mkResolveCtx s = ResolveCtx
-  { ctxComplexTypes    = Map.fromList [ (G.complexTypeName ct, ct)          | ct <- G.schemaComplexTypes s    ]
-  , ctxGroups          = Map.fromList [ (G.groupName (g :: G.Group), g)     | g  <- G.schemaGroups s          ]
-  , ctxAttributeGroups = Map.fromList [ (G.attributeGroupName ag, ag)       | ag <- G.schemaAttributeGroups s ]
-  , ctxElements        = Map.fromList [ (G.elementName (e :: G.Element), e) | e  <- G.schemaElements s        ]
+  { ctxComplexTypes    = Map.fromList [ (n, ct) | ct <- G.schemaComplexTypes s, Just n <- [G.complexTypeName ct] ]
+  , ctxGroups          = Map.fromList [ (n, g)  | g  <- G.schemaGroups s,          Just n <- [G.groupName (g :: G.Group)] ]
+  , ctxAttributeGroups = Map.fromList [ (n, ag) | ag <- G.schemaAttributeGroups s, Just n <- [G.attributeGroupName ag] ]
+  , ctxElements        = Map.fromList [ (n, e)  | e  <- G.schemaElements s,         Just n <- [G.elementName (e :: G.Element)] ]
   }
 
 -- =========================================================
@@ -100,7 +100,7 @@ flattenSchemaWithRoots :: G.Schema -> ([FlatElement], [Text])
 flattenSchemaWithRoots s =
   let ctx          = mkResolveCtx s
       roots        = G.schemaElements s
-      rootNames    = map (G.elementName . (id :: G.Element -> G.Element)) roots
+      rootNames    = [ n | e <- roots, Just n <- [G.elementName (e :: G.Element)] ]
       topLevelHsNs = Set.fromList (map (T.pack . toHsName . T.unpack) rootNames)
       (_, result)  = foldl (flattenElementDep ctx topLevelHsNs) (Set.empty, []) roots
   in (result, rootNames)
@@ -112,7 +112,8 @@ flattenElementDep
   -> G.Element
   -> (Set.Set Text, [FlatElement])
 flattenElementDep ctx topHs (seen, acc) el =
-  let name   = G.elementName (el :: G.Element)
+  let mName  = G.elementName (el :: G.Element)
+      name   = fromMaybe "" mName
       hsName = T.pack (toHsName (T.unpack name))
   in if Set.member hsName seen || T.null name
      then (seen, acc)
@@ -143,7 +144,7 @@ flattenElementDep ctx topHs (seen, acc) el =
 
 flattenElement :: ResolveCtx -> Set.Set Text -> G.Element -> FlatElement
 flattenElement ctx visited el =
-  let name = G.elementName (el :: G.Element)
+  let name = fromMaybe "" (G.elementName (el :: G.Element))
       mCt  = getEffectiveComplexType ctx el
   in case mCt of
        Just ct -> flattenComplexElement ctx visited name ct
@@ -219,7 +220,7 @@ directContent ct =
     (Just sq, _, _, _) -> Just (CMSequence sq)
     (_, Just ch, _, _) -> Just (CMChoice ch)
     (_, _, Just al, _) -> Just (CMAll al)
-    (_, _, _, Just g)  -> Just (CMGroupRef (G.groupName (g :: G.Group)))
+    (_, _, _, Just g)  -> fmap CMGroupRef (G.groupName (g :: G.Group))
     _                  -> Nothing
 
 resolveSimpleContent :: ResolveCtx -> G.SimpleContent -> ([FlatAttr], Maybe ContentModel)
@@ -236,7 +237,26 @@ resolveComplexContent
 resolveComplexContent ctx visited cc =
   case (G.complexContentRestriction cc, G.complexContentExtension cc) of
     (_, Just e) -> resolveExtension ctx visited e
+    (Just r, _) -> resolveRestriction ctx visited r
     _           -> ([], Nothing)
+
+-- | Resolve a complexContent restriction by inheriting base type content.
+-- G.Restriction only exposes restrictionBase (no attributes/sequence fields
+-- because XMLSchema.xsd uses topLevelAttribute which prohibits those).
+-- We therefore treat restriction like extension: inherit the base type's
+-- content model and attributes unchanged.  Prohibition overrides cannot
+-- be applied without the missing fields.
+resolveRestriction
+  :: ResolveCtx -> Set.Set Text -> G.Restriction
+  -> ([FlatAttr], Maybe ContentModel)
+resolveRestriction ctx visited r =
+  case G.restrictionBase r of
+    Just baseName ->
+      case Map.lookup baseName (ctxComplexTypes ctx) of
+        Just baseCt | not (Set.member baseName visited) ->
+          resolveComplexTypeContent ctx (Set.insert baseName visited) baseCt
+        _ -> ([], Nothing)
+    Nothing -> ([], Nothing)
 
 resolveExtension
   :: ResolveCtx -> Set.Set Text -> G.Extension
@@ -262,7 +282,7 @@ extensionContentModel e =
     (Just sq, _, _, _) -> Just (CMSequence sq)
     (_, Just ch, _, _) -> Just (CMChoice ch)
     (_, _, Just al, _) -> Just (CMAll al)
-    (_, _, _, Just g)  -> Just (CMGroupRef (G.groupName (g :: G.Group)))
+    (_, _, _, Just g)  -> fmap CMGroupRef (G.groupName (g :: G.Group))
     _                  -> Nothing
 
 -- =========================================================
@@ -271,20 +291,22 @@ extensionContentModel e =
 
 resolveAttrDecls :: ResolveCtx -> [G.Attribute] -> [G.AttributeGroup] -> [FlatAttr]
 resolveAttrDecls ctx attrs attrGroups =
-  map flattenAttr attrs
+  [ fa | a <- attrs
+       , let fa = flattenAttr a
+       , not (T.null (flatAttrName fa)) ]
   ++ concatMap (resolveAttrGroup ctx) attrGroups
 
 resolveAttrGroup :: ResolveCtx -> G.AttributeGroup -> [FlatAttr]
 resolveAttrGroup ctx ag =
-  case Map.lookup (G.attributeGroupName ag) (ctxAttributeGroups ctx) of
+  case G.attributeGroupName ag >>= \n -> Map.lookup n (ctxAttributeGroups ctx) of
     Just defAg -> resolveAttrDecls ctx (G.attributeGroupAttributes defAg) (G.attributeGroupAttributeGroups defAg)
     Nothing    -> []
 
 flattenAttr :: G.Attribute -> FlatAttr
 flattenAttr a = FlatAttr
-  { flatAttrName     = G.attributeName (a :: G.Attribute)
+  { flatAttrName     = fromMaybe (fromMaybe "" (G.attributeRef (a :: G.Attribute))) (G.attributeName (a :: G.Attribute))
   , flatAttrType     = G.attributeType (a :: G.Attribute)
-  , flatAttrRequired = False
+  , flatAttrRequired = G.attributeUse (a :: G.Attribute) == Just "required"
   }
 
 -- =========================================================
@@ -293,7 +315,12 @@ flattenAttr a = FlatAttr
 
 flattenContentModel :: ResolveCtx -> Set.Set Text -> ContentModel -> [FlatChild]
 flattenContentModel ctx visited cm = case cm of
-  CMSequence sq  -> concatMap (flattenSeqChild ctx visited) (seqChildren sq)
+  CMSequence sq  ->
+    let children = concatMap (flattenSeqChild ctx visited) (seqChildren sq)
+        isSeqOpt = G.sequenceMinOccurs sq == Just "0"
+    in if isSeqOpt
+       then map (\fc -> fc { flatChildOptional = True }) children
+       else children
   CMChoice ch    -> flattenChoiceModel ctx visited ch
   CMAll al       -> concatMap (flattenAllChild ctx visited) (allChildren al)
   CMGroupRef ref -> expandGroupRef ctx visited ref Nothing
@@ -309,15 +336,20 @@ seqChildren sq =
 
 flattenSeqChild :: ResolveCtx -> Set.Set Text -> SeqChild -> [FlatChild]
 flattenSeqChild ctx visited sc = case sc of
-  SEElement el -> [flattenChildElement ctx visited el]
-  SEGroup g    -> expandGroupRef ctx visited (G.groupName (g :: G.Group)) Nothing
+  SEElement el
+    | Just _ <- G.elementName (el :: G.Element) -> [flattenChildElement ctx visited el]
+    | otherwise -> []  -- skip ref-only elements (no name attribute)
+  SEGroup g    -> maybe [] (\n -> expandGroupRef ctx visited n Nothing) (G.groupName (g :: G.Group))
   SEChoice ch  -> flattenChoiceModel ctx visited ch
   SESeq sq     ->
     let children = concatMap (flattenSeqChild ctx visited) (seqChildren sq)
         isList   = isListMaxOccurs (G.sequenceMaxOccurs sq)
+        isOpt    = G.sequenceMinOccurs sq == Just "0"
     in if isList
        then map (\fc -> fc { flatChildIsList = True, flatChildOptional = True }) children
-       else children
+       else if isOpt
+            then map (\fc -> fc { flatChildOptional = True }) children
+            else children
 
 data ChoiceChild = CCElement G.Element | CCGroup G.Group | CCChoice G.Choice | CCSeq G.Sequence
 
@@ -338,8 +370,10 @@ flattenChoiceModel ctx visited ch =
 
 flattenChoiceChild :: ResolveCtx -> Set.Set Text -> ChoiceChild -> [FlatChild]
 flattenChoiceChild ctx visited cc = map markOpt $ case cc of
-  CCElement el -> [flattenChildElement ctx visited el]
-  CCGroup g    -> expandGroupRef ctx visited (G.groupName (g :: G.Group)) Nothing
+  CCElement el
+    | Just _ <- G.elementName (el :: G.Element) -> [flattenChildElement ctx visited el]
+    | otherwise -> []  -- skip ref-only elements (no name attribute)
+  CCGroup g    -> maybe [] (\n -> expandGroupRef ctx visited n Nothing) (G.groupName (g :: G.Group))
   CCChoice ch  -> flattenChoiceModel ctx visited ch
   CCSeq sq     -> concatMap (flattenSeqChild ctx visited) (seqChildren sq)
   where markOpt fc = fc { flatChildOptional = True }
@@ -353,8 +387,10 @@ allChildren al =
 
 flattenAllChild :: ResolveCtx -> Set.Set Text -> AllChild -> [FlatChild]
 flattenAllChild ctx visited ac = case ac of
-  AEElement el -> [flattenChildElement ctx visited el]
-  AEGroup g    -> expandGroupRef ctx visited (G.groupName (g :: G.Group)) Nothing
+  AEElement el
+    | Just _ <- G.elementName (el :: G.Element) -> [flattenChildElement ctx visited el]
+    | otherwise -> []  -- skip ref-only elements (no name attribute)
+  AEGroup g    -> maybe [] (\n -> expandGroupRef ctx visited n Nothing) (G.groupName (g :: G.Group))
 
 expandGroupRef :: ResolveCtx -> Set.Set Text -> Text -> Maybe Text -> [FlatChild]
 expandGroupRef ctx visited ref maxOcc =
@@ -373,7 +409,7 @@ expandGroupRef ctx visited ref maxOcc =
 
 flattenChildElement :: ResolveCtx -> Set.Set Text -> G.Element -> FlatChild
 flattenChildElement ctx visited el =
-  let childName = G.elementName (el :: G.Element)
+  let childName = fromMaybe "" (G.elementName (el :: G.Element))
       mCt       = getEffectiveComplexType ctx el
       isList'   = isListElem el
       mFlatElem = case mCt of
@@ -738,9 +774,15 @@ renderComplexBody fe =
 --  XSD type mapping
 -- =========================================================
 
+-- | Strip namespace prefix (e.g. "xs:" from "xs:double" -> "double").
+stripNsPrefix :: Text -> Text
+stripNsPrefix t = case T.breakOn ":" t of
+  (_, rest) | T.length rest > 1 -> T.tail rest
+  _                              -> t
+
 xsdTypeToHaskell :: Maybe Text -> TH.Type
 xsdTypeToHaskell Nothing      = TH.ConT (TH.mkName "T.Text")
-xsdTypeToHaskell (Just local) = case local of
+xsdTypeToHaskell (Just qname) = case stripNsPrefix qname of
   "string"  -> TH.ConT (TH.mkName "T.Text")
   "int"     -> TH.ConT (TH.mkName "Int")
   "integer" -> TH.ConT (TH.mkName "Int")
@@ -755,7 +797,7 @@ xsdTypeToHaskell (Just local) = case local of
 
 xsdTypeParserName :: Maybe Text -> String
 xsdTypeParserName Nothing      = "Just"
-xsdTypeParserName (Just local) = case local of
+xsdTypeParserName (Just qname) = case stripNsPrefix qname of
   "string"  -> "Just"
   "int"     -> "XSD.Helpers.parseXsInt"
   "integer" -> "XSD.Helpers.parseXsInt"
@@ -769,8 +811,8 @@ xsdTypeParserName (Just local) = case local of
   _         -> "Just"
 
 xsdTypeRenderer :: Maybe Text -> TH.Exp -> TH.Exp
-xsdTypeRenderer Nothing    val = val
-xsdTypeRenderer (Just loc) val = case loc of
+xsdTypeRenderer Nothing      val = val
+xsdTypeRenderer (Just qname) val = case stripNsPrefix qname of
   "string"  -> val
   "int"     -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsInt"))    val
   "integer" -> TH.AppE (TH.VarE (TH.mkName "XSD.Helpers.renderXsInt"))    val
@@ -788,19 +830,20 @@ xsdTypeRenderer (Just loc) val = case loc of
 -- =========================================================
 
 -- | Convert XSD element name (Text) to Haskell type name (String).
--- Capitalises first letter and replaces '-' with '_'.
+-- Capitalises first letter and replaces '-' and ':' with '_'.
 toHsName' :: Text -> String
-toHsName' = T.unpack . capitalizeT . T.map (\b -> if b == '-' then '_' else b)
+toHsName' = T.unpack . capitalizeT . T.map (\b -> if b `elem` ("-:" :: String) then '_' else b)
 
 -- | String variant used in the flattening traversal for Set lookups.
 toHsName :: String -> String
 toHsName []       = []
-toHsName (c : cs) = toUpper c : cs
+toHsName (c : cs) = toUpper c : map (\b -> if b `elem` ("-:" :: String) then '_' else b) cs
 
 toFieldName :: Text -> Text -> String
 toFieldName parent child =
-  let p   = T.map (\b -> if b == '-' then '_' else b) parent
-      c   = capitalizeT (T.map (\b -> if b == '-' then '_' else b) child)
+  let sanitize t = T.map (\b -> if b `elem` ("-:" :: String) then '_' else b) t
+      p   = sanitize parent
+      c   = capitalizeT (sanitize child)
       raw = T.append p c
   in T.unpack (lowercaseFirstT raw)
 

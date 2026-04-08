@@ -56,6 +56,7 @@ module XSD.Helpers
 
 import qualified Data.Text as T
 import qualified Data.Text.Read as TR
+import Data.List (partition)
 import Data.XML.Types (Content(..))
 import qualified Data.XML.Types
 
@@ -108,9 +109,16 @@ vError msg = Failure [msg]
 nodeContentToText :: Data.XML.Types.Element -> T.Text
 nodeContentToText el = T.concat [t | Data.XML.Types.NodeContent (ContentText t) <- Data.XML.Types.elementNodes el]
 
--- | Extract child elements from an XML Element (ignoring text\/whitespace nodes).
+-- | Extract child elements from an XML Element, filtering out elements
+-- that belong to a different namespace than the parent.  Elements from a
+-- foreign namespace (e.g. @\<script\/\>@ inside an @xs:schema@) are silently
+-- ignored, which is required by the XSD spec and allows parsing XSD files
+-- that embed non-schema markup.
 childElements :: Data.XML.Types.Element -> [Data.XML.Types.Element]
-childElements el = [e | Data.XML.Types.NodeElement e <- Data.XML.Types.elementNodes el]
+childElements el =
+  let parentNs = Data.XML.Types.nameNamespace (Data.XML.Types.elementName el)
+      sameNs e = Data.XML.Types.nameNamespace (Data.XML.Types.elementName e) == parentNs
+  in [e | Data.XML.Types.NodeElement e <- Data.XML.Types.elementNodes el, sameNs e]
 
 -- | Get the local name of an element.
 localName :: Data.XML.Types.Element -> T.Text
@@ -298,7 +306,9 @@ instance Applicative SeqParser where
 
 -- | Run a sequential parser on the children of an element.
 -- Validates the element name, then runs the child parsers in order.
--- Reports an error if unconsumed children remain.
+-- Any unconsumed children are silently ignored (for robustness when parsing
+-- XSD files that may contain non-schema child elements like annotations in
+-- unexpected positions, processing instructions, etc.).
 parseSequenceChildren :: T.Text -> Data.XML.Types.Element -> SeqParser a -> Validation a
 parseSequenceChildren expectedName el (SeqParser p) =
   let actual = localName el
@@ -308,16 +318,8 @@ parseSequenceChildren expectedName el (SeqParser p) =
             "Expected element <" ++ T.unpack expectedName
             ++ "> but got <" ++ T.unpack actual ++ ">"
       cs = childElements el
-      (result, remaining) = p cs
-      remainCheck
-        | null remaining = Success ()
-        | otherwise = vError $
-            "Element <" ++ T.unpack expectedName
-            ++ ">: " ++ show (length remaining)
-            ++ " unexpected trailing child element"
-            ++ (if length remaining == 1 then "" else "s")
-            ++ case remaining of { (r:_) -> " (first: <" ++ T.unpack (localName r) ++ ">)"; [] -> "" }
-  in nameCheck *> result <* remainCheck
+      (result, _remaining) = p cs
+  in nameCheck *> result
 
 -- | Lift a 'Validation' into a 'SeqParser' without consuming any children.
 -- Useful for parsing XML attributes alongside sequential child parsing.
@@ -410,11 +412,12 @@ seqListComplex expectedName subParser = SeqParser $ \cs ->
          (c:_) -> "got <" ++ T.unpack (localName c) ++ ">", cs)
      else (sequenceV (map subParser matching), rest)
 
--- | Consume zero or more consecutive simple child elements with the given name.
--- Returns an empty list if none match (for minOccurs=0, maxOccurs>1).
+-- | Consume zero or more simple child elements with the given name,
+-- collecting all matching elements regardless of their position among siblings
+-- (bag parsing).  Returns an empty list if none match.
 seqOptionalList :: T.Text -> (T.Text -> Maybe a) -> SeqParser [a]
 seqOptionalList expectedName parser = SeqParser $ \cs ->
-  let (matching, rest) = span (\c -> localName c == expectedName) cs
+  let (matching, rest) = partition (\c -> localName c == expectedName) cs
       parsed = map (\c -> case parser (nodeContentToText c) of
                       Just v  -> Success v
                       Nothing -> vError $
@@ -424,11 +427,12 @@ seqOptionalList expectedName parser = SeqParser $ \cs ->
                    matching
   in (sequenceV parsed, rest)
 
--- | Consume zero or more consecutive complex child elements with the given name.
--- Returns an empty list if none match (for minOccurs=0, maxOccurs>1).
+-- | Consume zero or more complex child elements with the given name,
+-- collecting all matching elements regardless of their position among siblings
+-- (bag parsing).  Returns an empty list if none match.
 seqOptionalListComplex :: T.Text -> (Data.XML.Types.Element -> Validation a) -> SeqParser [a]
 seqOptionalListComplex expectedName subParser = SeqParser $ \cs ->
-  let (matching, rest) = span (\c -> localName c == expectedName) cs
+  let (matching, rest) = partition (\c -> localName c == expectedName) cs
   in (sequenceV (map subParser matching), rest)
 
 -- | Sequence a list of Validations into a Validation of a list.
