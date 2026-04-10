@@ -6,10 +6,9 @@ import Options.Applicative
 import qualified Data.Text.IO as TIO
 import XSD.BootstrapSchema (parseSchema)
 import XSD.GenerateBootstrap (generateHaskellCode)
+import XSD.Generate.Helpers (expandInputs, deriveOutputPath, filePathToModuleName)
 import Language.Haskell.TH.Syntax (runQ)
-import Data.Char (isAlphaNum, isAsciiUpper, toUpper)
-import System.FilePath (takeDirectory, takeBaseName, (</>), takeExtension)
-import System.Directory (doesDirectoryExist)
+import System.FilePath ((</>), takeExtension)
 import Control.Monad (forM_)
 
 data Options = Options
@@ -67,52 +66,3 @@ processOne inp out = do
         else do
           TIO.writeFile out code
           putStrLn $ inp ++ " -> " ++ out
-
--- | Expand input arguments: directories become dir/schema.xsd
-expandInputs :: [FilePath] -> IO [FilePath]
-expandInputs = fmap concat . mapM expandOne
-  where
-    expandOne path = do
-      isDir <- doesDirectoryExist path
-      if isDir
-        then return [path </> "schema.xsd"]
-        else return [path]
-
--- | Derive output .hs file path from output directory and input schema path.
--- e.g. deriveOutputPath "test/Generated" "test/schemas/energy/schema.xsd"
---      == "test/Generated/Energy.hs"
-deriveOutputPath :: FilePath -> FilePath -> FilePath
-deriveOutputPath outDir inp =
-  let dirName = takeBaseName (takeDirectory inp)  -- "energy"
-      modName = capitalize dirName                -- "Energy"
-  in outDir </> modName ++ ".hs"
-  where
-    capitalize [] = []
-    capitalize (c:cs) = toUpper c : cs
-
--- | Convert a file path like "test/Generated/Energy.hs" to a module name like "Generated.Energy"
-filePathToModuleName :: FilePath -> String
-filePathToModuleName path =
-  let -- Remove .hs extension
-      noExt = case reverse path of
-        's':'h':'.':rest -> reverse rest
-        _ -> path
-      -- Replace '/' with '.'
-      dotted = map (\c -> if c == '/' then '.' else c) noExt
-      -- Split on dots and take only segments that look like module components (start with uppercase)
-      segments = splitOn '.' dotted
-      moduleSegments = filter isModuleSegment segments
-  in case moduleSegments of
-       [] -> "Main"
-       _  -> concatWith "." moduleSegments
-  where
-    isModuleSegment [] = False
-    isModuleSegment (c:_) = isAlphaNum c && isAsciiUpper c
-    splitOn _ [] = []
-    splitOn sep s = let (w, rest) = break (== sep) s
-                    in w : case rest of
-                             [] -> []
-                             (_:rs) -> splitOn sep rs
-    concatWith _ [x] = x
-    concatWith sep (x:xs) = x ++ sep ++ concatWith sep xs
-    concatWith _ [] = ""

@@ -114,6 +114,15 @@ executable xsd-to-hs2
                     , filepath
                     , containers
 
+executable xsd-golden-to-hs
+    import:           deps
+    main-is:          GenGoldenToHs.hs
+    hs-source-dirs:   app
+    build-depends:    xsd-parser
+                    , template-haskell
+                    , containers
+                    , directory
+
 executable xsd-golden
     import:           deps
     main-is:          GenGolden.hs
