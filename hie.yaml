@@ -1,22 +1,22 @@
 cradle:
   cabal:
     - path: "src"
-      component: "lib:xsd-parser"
+      component: "lib:xsd-codegen"
 
     - path: "app/Main.hs"
-      component: "xsd-parser:exe:xsd-to-hs-bootstrap"
+      component: "xsd-codegen:exe:xsd-to-hs-bootstrap"
 
     - path: "app/MainGen.hs"
-      component: "xsd-parser:exe:xsd-to-hs"
+      component: "xsd-codegen:exe:xsd-to-hs"
 
     - path: "app/MainGen2.hs"
-      component: "xsd-parser:exe:xsd-to-hs2"
+      component: "xsd-codegen:exe:xsd-to-hs2"
 
     - path: "app/GenGolden.hs"
-      component: "xsd-parser:exe:xsd-golden"
+      component: "xsd-codegen:exe:xsd-golden"
 
     - path: "test/Generated"
-      component: "xsd-parser:exe:xsd-golden"
+      component: "xsd-codegen:exe:xsd-golden"
 
     - path: "test"
-      component: "xsd-parser:test:xsd-parser-test"
+      component: "xsd-codegen:test:xsd-codegen-test"

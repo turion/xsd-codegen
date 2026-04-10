@@ -19,7 +19,7 @@ module XSD.GenerateBootstrap
   ) where
 
 import XSD.BootstrapSchema as XSD
-import XSD.Generate.Helpers
+import XSD.Generate.Helpers hiding (capitalize)
 
 import Language.Haskell.TH
 import Language.Haskell.TH.Syntax as TH

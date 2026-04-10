@@ -1,4 +1,4 @@
-# Revision history for xsd-parser
+# Revision history for xsd-codegen
 
 ## 0.1.0.0 -- YYYY-mm-dd
 
