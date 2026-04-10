@@ -10,24 +10,30 @@ import XSD.Helpers
 
 data Item
     = Item {itemId :: (Maybe T.Text),
-            itemName :: T.Text,
-            itemDescription :: (Maybe T.Text)}
+            itemName :: (Maybe T.Text),
+            itemRef :: (Maybe T.Text),
+            itemScope :: (Maybe T.Text),
+            itemMinCount :: (Maybe T.Text),
+            itemMaxCount :: (Maybe T.Text),
+            itemDescription :: T.Text}
     deriving (Show, Eq)
 parseItem :: Data.XML.Types.Element -> XSD.Helpers.Validation Item
-parseItem el = XSD.Helpers.parseSequenceChildren "item" el (((Item <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getAttr "name" el)) <*> XSD.Helpers.seqOptional "description" Just)
+parseItem el = XSD.Helpers.parseSequenceChildren "item" el (((((((Item <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "id" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "name" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "ref" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "scope" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "minCount" el)) <*> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "maxCount" el)) <*> XSD.Helpers.seqRequired "description" Just)
 renderItem :: Item -> Data.XML.Types.Element
 renderItem v = XSD.Helpers.wrapElementAttrs "item" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "id" x]) (itemId v),
-                                                            [XSD.Helpers.mkAttr "name" (itemName v)]]) (concat [maybe [] (\x -> [XSD.Helpers.textElement "description" x]) (itemDescription v)])
+                                                            maybe [] (\x -> [XSD.Helpers.mkAttr "name" x]) (itemName v),
+                                                            maybe [] (\x -> [XSD.Helpers.mkAttr "ref" x]) (itemRef v),
+                                                            maybe [] (\x -> [XSD.Helpers.mkAttr "scope" x]) (itemScope v),
+                                                            maybe [] (\x -> [XSD.Helpers.mkAttr "minCount" x]) (itemMinCount v),
+                                                            maybe [] (\x -> [XSD.Helpers.mkAttr "maxCount" x]) (itemMaxCount v)]) [XSD.Helpers.textElement "description" (itemDescription v)]
 instance XSD.Helpers.XSDParseable Item
     where {parseXML = parseItem; renderXML = renderItem}
-data Container
-    = Container {containerItems :: [Item]}
-    deriving (Show, Eq)
+data Container = Container {} deriving (Show, Eq)
 parseContainer :: Data.XML.Types.Element ->
                   XSD.Helpers.Validation Container
-parseContainer el = XSD.Helpers.parseSequenceChildren "container" el (Container <$> XSD.Helpers.seqOptionalListComplex "item" parseItem)
+parseContainer el = XSD.Helpers.parseSequenceChildren "container" el (pure Container)
 renderContainer :: Container -> Data.XML.Types.Element
-renderContainer v = XSD.Helpers.wrapElement "container" (concat [map renderItem (containerItems v)])
+renderContainer _v = XSD.Helpers.wrapElement "container" []
 instance XSD.Helpers.XSDParseable Container
     where {parseXML = parseContainer; renderXML = renderContainer}
 data Root

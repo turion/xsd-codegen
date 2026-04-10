@@ -20,7 +20,9 @@
 # Agent behaviour
 
 * Don't try to autocomplete comments
-* Never generate commands containing /dev/null
+* Never generate commands containing /dev/null!
+  For example, don't: `somecommand 2>/dev/null`
+  Instead just: `somecommand`
 * Don't create files in /tmp when making experiments.
   Rather add new test cases to the suite,
   or use `jj` to create a new revision where you can experiment and then abandon.
@@ -39,6 +41,7 @@ fix the test errors with this cycle:
 4. Fix the bugs by modifying BootstrapSchema and GenerateBootstrap
 5. Repeat from 1. until no test errors are left
 
-Key points for development
+## Key points for development
+
 * Do never touch the generated files directly!
 * Adapt Generate1 and Generate2 only if absolutely necessary.

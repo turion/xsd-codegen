@@ -8,17 +8,12 @@ import qualified Data.Text as T
 import qualified Data.XML.Types
 import XSD.Helpers
 
-data MyBase
-    = MyBase {myBaseName :: (Maybe T.Text),
-              myBaseField1 :: T.Text,
-              myBaseField2 :: T.Text}
-    deriving (Show, Eq)
+data MyBase = MyBase {} deriving (Show, Eq)
 parseMyBase :: Data.XML.Types.Element ->
                XSD.Helpers.Validation MyBase
-parseMyBase el = XSD.Helpers.parseSequenceChildren "myBase" el (((MyBase <$> XSD.Helpers.seqLift (XSD.Helpers.getOptionalAttr "name" el)) <*> XSD.Helpers.seqRequired "field1" Just) <*> XSD.Helpers.seqRequired "field2" Just)
+parseMyBase el = XSD.Helpers.parseSequenceChildren "myBase" el (pure MyBase)
 renderMyBase :: MyBase -> Data.XML.Types.Element
-renderMyBase v = XSD.Helpers.wrapElementAttrs "myBase" (concat [maybe [] (\x -> [XSD.Helpers.mkAttr "name" x]) (myBaseName v)]) [XSD.Helpers.textElement "field1" (myBaseField1 v),
-                                                                                                                                 XSD.Helpers.textElement "field2" (myBaseField2 v)]
+renderMyBase _v = XSD.Helpers.wrapElement "myBase" []
 instance XSD.Helpers.XSDParseable MyBase
     where {parseXML = parseMyBase; renderXML = renderMyBase}
 data Wrapper

@@ -86,10 +86,10 @@ data ResolveCtx = ResolveCtx
 
 mkResolveCtx :: G.Schema -> ResolveCtx
 mkResolveCtx s = ResolveCtx
-  { ctxComplexTypes    = Map.fromList [ (n, ct) | ct <- G.schemaComplexTypes s, Just n <- [G.complexTypeName ct] ]
-  , ctxGroups          = Map.fromList [ (n, g)  | g  <- G.schemaGroups s,          Just n <- [G.groupName (g :: G.Group)] ]
-  , ctxAttributeGroups = Map.fromList [ (n, ag) | ag <- G.schemaAttributeGroups s, Just n <- [G.attributeGroupName ag] ]
-  , ctxElements        = Map.fromList [ (n, e)  | e  <- G.schemaElements s,         Just n <- [G.elementName (e :: G.Element)] ]
+  { ctxComplexTypes    = Map.fromList [ (G.complexTypeName ct, ct) | ct <- G.schemaComplexTypes s, not (T.null (G.complexTypeName ct)) ]
+  , ctxGroups          = Map.fromList [ (G.groupName (g :: G.Group), g)  | g  <- G.schemaGroups s,          not (T.null (G.groupName (g :: G.Group))) ]
+  , ctxAttributeGroups = Map.fromList [ (G.attributeGroupName ag, ag) | ag <- G.schemaAttributeGroups s, not (T.null (G.attributeGroupName ag)) ]
+  , ctxElements        = Map.fromList [ (G.elementName (e :: G.Element), e)  | e  <- G.schemaElements s,         not (T.null (G.elementName (e :: G.Element))) ]
   }
 
 -- =========================================================
@@ -100,7 +100,7 @@ flattenSchemaWithRoots :: G.Schema -> ([FlatElement], [Text])
 flattenSchemaWithRoots s =
   let ctx          = mkResolveCtx s
       roots        = G.schemaElements s
-      rootNames    = [ n | e <- roots, Just n <- [G.elementName (e :: G.Element)] ]
+      rootNames    = [ G.elementName (e :: G.Element) | e <- roots, not (T.null (G.elementName (e :: G.Element))) ]
       topLevelHsNs = Set.fromList (map (T.pack . toHsName . T.unpack) rootNames)
       (_, result)  = foldl (flattenElementDep ctx topLevelHsNs) (Set.empty, []) roots
   in (result, rootNames)
@@ -113,7 +113,7 @@ flattenElementDep
   -> (Set.Set Text, [FlatElement])
 flattenElementDep ctx topHs (seen, acc) el =
   let mName  = G.elementName (el :: G.Element)
-      name   = fromMaybe "" mName
+      name   = mName
       hsName = T.pack (toHsName (T.unpack name))
   in if Set.member hsName seen || T.null name
      then (seen, acc)
@@ -144,7 +144,7 @@ flattenElementDep ctx topHs (seen, acc) el =
 
 flattenElement :: ResolveCtx -> Set.Set Text -> G.Element -> FlatElement
 flattenElement ctx visited el =
-  let name = fromMaybe "" (G.elementName (el :: G.Element))
+  let name = G.elementName (el :: G.Element)
       mCt  = getEffectiveComplexType ctx el
   in case mCt of
        Just ct -> flattenComplexElement ctx visited name ct
@@ -220,7 +220,7 @@ directContent ct =
     (Just sq, _, _, _) -> Just (CMSequence sq)
     (_, Just ch, _, _) -> Just (CMChoice ch)
     (_, _, Just al, _) -> Just (CMAll al)
-    (_, _, _, Just g)  -> fmap CMGroupRef (G.groupName (g :: G.Group))
+    (_, _, _, Just g)  -> let n = G.groupName (g :: G.Group) in if T.null n then Nothing else Just (CMGroupRef n)
     _                  -> Nothing
 
 resolveSimpleContent :: ResolveCtx -> G.SimpleContent -> ([FlatAttr], Maybe ContentModel)
@@ -282,7 +282,7 @@ extensionContentModel e =
     (Just sq, _, _, _) -> Just (CMSequence sq)
     (_, Just ch, _, _) -> Just (CMChoice ch)
     (_, _, Just al, _) -> Just (CMAll al)
-    (_, _, _, Just g)  -> fmap CMGroupRef (G.groupName (g :: G.Group))
+    (_, _, _, Just g)  -> let n = G.groupName (g :: G.Group) in if T.null n then Nothing else Just (CMGroupRef n)
     _                  -> Nothing
 
 -- =========================================================
@@ -298,15 +298,17 @@ resolveAttrDecls ctx attrs attrGroups =
 
 resolveAttrGroup :: ResolveCtx -> G.AttributeGroup -> [FlatAttr]
 resolveAttrGroup ctx ag =
-  case G.attributeGroupName ag >>= \n -> Map.lookup n (ctxAttributeGroups ctx) of
-    Just defAg -> resolveAttrDecls ctx (G.attributeGroupAttributes defAg) (G.attributeGroupAttributeGroups defAg)
-    Nothing    -> []
+  let n = G.attributeGroupName ag
+  in if T.null n then []
+     else case Map.lookup n (ctxAttributeGroups ctx) of
+       Just defAg -> resolveAttrDecls ctx (G.attributeGroupAttributes defAg) (G.attributeGroupAttributeGroups defAg)
+       Nothing    -> []
 
 flattenAttr :: G.Attribute -> FlatAttr
 flattenAttr a = FlatAttr
-  { flatAttrName     = fromMaybe (fromMaybe "" (G.attributeRef (a :: G.Attribute))) (G.attributeName (a :: G.Attribute))
+  { flatAttrName     = G.attributeName (a :: G.Attribute)
   , flatAttrType     = G.attributeType (a :: G.Attribute)
-  , flatAttrRequired = G.attributeUse (a :: G.Attribute) == Just "required"
+  , flatAttrRequired = False  -- G.Attribute (from topLevelAttribute) has no 'use'; always optional
   }
 
 -- =========================================================
@@ -337,9 +339,9 @@ seqChildren sq =
 flattenSeqChild :: ResolveCtx -> Set.Set Text -> SeqChild -> [FlatChild]
 flattenSeqChild ctx visited sc = case sc of
   SEElement el
-    | Just _ <- G.elementName (el :: G.Element) -> [flattenChildElement ctx visited el]
+    | not (T.null (G.elementName (el :: G.Element))) -> [flattenChildElement ctx visited el]
     | otherwise -> []  -- skip ref-only elements (no name attribute)
-  SEGroup g    -> maybe [] (\n -> expandGroupRef ctx visited n Nothing) (G.groupName (g :: G.Group))
+  SEGroup g    -> let n = G.groupName (g :: G.Group) in if T.null n then [] else expandGroupRef ctx visited n Nothing
   SEChoice ch  -> flattenChoiceModel ctx visited ch
   SESeq sq     ->
     let children = concatMap (flattenSeqChild ctx visited) (seqChildren sq)
@@ -371,9 +373,9 @@ flattenChoiceModel ctx visited ch =
 flattenChoiceChild :: ResolveCtx -> Set.Set Text -> ChoiceChild -> [FlatChild]
 flattenChoiceChild ctx visited cc = map markOpt $ case cc of
   CCElement el
-    | Just _ <- G.elementName (el :: G.Element) -> [flattenChildElement ctx visited el]
+    | not (T.null (G.elementName (el :: G.Element))) -> [flattenChildElement ctx visited el]
     | otherwise -> []  -- skip ref-only elements (no name attribute)
-  CCGroup g    -> maybe [] (\n -> expandGroupRef ctx visited n Nothing) (G.groupName (g :: G.Group))
+  CCGroup g    -> let n = G.groupName (g :: G.Group) in if T.null n then [] else expandGroupRef ctx visited n Nothing
   CCChoice ch  -> flattenChoiceModel ctx visited ch
   CCSeq sq     -> concatMap (flattenSeqChild ctx visited) (seqChildren sq)
   where markOpt fc = fc { flatChildOptional = True }
@@ -388,9 +390,9 @@ allChildren al =
 flattenAllChild :: ResolveCtx -> Set.Set Text -> AllChild -> [FlatChild]
 flattenAllChild ctx visited ac = case ac of
   AEElement el
-    | Just _ <- G.elementName (el :: G.Element) -> [flattenChildElement ctx visited el]
+    | not (T.null (G.elementName (el :: G.Element))) -> [flattenChildElement ctx visited el]
     | otherwise -> []  -- skip ref-only elements (no name attribute)
-  AEGroup g    -> maybe [] (\n -> expandGroupRef ctx visited n Nothing) (G.groupName (g :: G.Group))
+  AEGroup g    -> let n = G.groupName (g :: G.Group) in if T.null n then [] else expandGroupRef ctx visited n Nothing
 
 expandGroupRef :: ResolveCtx -> Set.Set Text -> Text -> Maybe Text -> [FlatChild]
 expandGroupRef ctx visited ref maxOcc =
@@ -409,7 +411,7 @@ expandGroupRef ctx visited ref maxOcc =
 
 flattenChildElement :: ResolveCtx -> Set.Set Text -> G.Element -> FlatChild
 flattenChildElement ctx visited el =
-  let childName = fromMaybe "" (G.elementName (el :: G.Element))
+  let childName = G.elementName (el :: G.Element)
       mCt       = getEffectiveComplexType ctx el
       isList'   = isListElem el
       mFlatElem = case mCt of

@@ -1,4 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 -- | Reusable testing utilities for XSD-generated parsers.
 --
@@ -9,6 +10,7 @@
 -- * XML file discovery ('discoverXmlFiles') and parsing ('parseXmlFile').
 -- * Golden-file test builders ('checkExpectedValue', 'checkExpectedErrors')
 --   that can be used directly in any @tasty@ test suite.
+-- * Template Haskell helper 'schemaTestCasesQ' for zero-maintenance test lists.
 --
 -- = Typical workflow
 --
@@ -30,6 +32,8 @@ module XSD.Testing
   , checkExpectedErrors
   , expectedPath
   , errorPath
+    -- * Template Haskell: automatic test case discovery
+  , schemaTestCasesQ
   ) where
 
 import qualified Data.List as List
@@ -37,7 +41,10 @@ import qualified Data.XML.Types
 import qualified Text.XML as XML
 import System.Directory (doesFileExist, listDirectory)
 import System.FilePath ((</>), dropExtension, takeFileName)
-import XSD.Helpers (Validation(..))
+import XSD.Helpers (Validation(..), XSDParseable(..))
+
+import Language.Haskell.TH
+import Data.Char (toLower)
 
 -- | Parse an XML file and extract the root as a @Data.XML.Types.Element@.
 parseXmlFile :: FilePath -> IO Data.XML.Types.Element
@@ -214,3 +221,63 @@ checkExpectedErrors xmlPath errs = do
 -- | Strip trailing whitespace/newlines.
 rstrip :: String -> String
 rstrip = reverse . dropWhile (`elem` (" \t\n\r" :: String)) . reverse
+
+-- =========================================================
+--  Template Haskell: automatic test case discovery
+-- =========================================================
+
+-- | Produce at compile time the list of all @(generatorName, schemaName, parser)@
+-- triples by inspecting every @XSDParseable Root@ instance in scope.
+--
+-- Each generated module in @Generated.\<Generator\>.\<Schema\>@ that has
+-- content exports @instance XSDParseable Root@.  This splice discovers all
+-- such instances and builds the corresponding parser expressions, giving a
+-- fully automatic matrix of @(generator, schema)@ pairs.
+--
+-- The resulting expression has type
+-- @[(String, String, Data.XML.Types.Element -> Validation String)]@.
+--
+-- Usage in @SpecCommon.hs@:
+--
+-- @
+-- allSchemaTestCases :: [(String, String, Data.XML.Types.Element -> Validation String)]
+-- allSchemaTestCases = $(schemaTestCasesQ)
+-- @
+schemaTestCasesQ :: Q Exp
+schemaTestCasesQ = do
+  -- Find every instance of XSDParseable in scope.
+  instances <- reifyInstances ''XSDParseable [WildCardT]
+  -- Keep only instances whose Root type lives in a Generated.*.* module.
+  let triples = [ (gen, schema, modStr)
+                | InstanceD _ _ (AppT _ (ConT rootName)) _ <- instances
+                , let fullName = nameBase rootName  -- "Root"
+                , fullName == "Root"
+                , Just modStr <- [nameModule rootName]
+                -- modStr is e.g. "Generated.Bootstrap.Shapes"
+                , Just (gen, schema) <- [parseGenSchema modStr]
+                ]
+  -- Sort for deterministic output.
+  let sorted = List.sortOn (\(g, s, _) -> (g, s)) triples
+  -- Build the list expression: [ (gen, schema, \el -> fmap show (Mod.parseXML el)) ]
+  listE [ tupE [ stringE gen
+               , stringE (map toLower schema)
+               , [| \el -> fmap show ($(varE (mkName (modStr ++ ".parseXML"))) el) |]
+               ]
+        | (gen, schema, modStr) <- sorted
+        ]
+  where
+    -- Parse "Generated.Bootstrap.Shapes" into Just ("Bootstrap", "Shapes").
+    -- Returns Nothing for anything not matching that 3-segment pattern.
+    parseGenSchema :: String -> Maybe (String, String)
+    parseGenSchema s =
+      case splitDots s of
+        ["Generated", gen, schema] -> Just (gen, schema)
+        _                          -> Nothing
+
+    splitDots :: String -> [String]
+    splitDots [] = []
+    splitDots s  =
+      let (w, rest) = break (== '.') s
+      in w : case rest of
+               []     -> []
+               (_:rs) -> splitDots rs

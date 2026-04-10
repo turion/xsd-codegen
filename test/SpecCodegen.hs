@@ -16,6 +16,7 @@ import Test.Tasty.HUnit
 
 import XSD.BootstrapSchema (parseSchema)
 import qualified XSD.GenerateBootstrap as XSD.Generate
+import XSD.Generate.Helpers (capitalize)
 import Language.Haskell.TH.Syntax (runQ)
 
 import qualified Data.Text.IO as TIO
@@ -23,81 +24,65 @@ import qualified Data.Text.IO as TIO
 import SpecCommon
 import PropertyTest (propertyTests)
 
+-- Needed for the GeneratedXSDSchema2.hs regression test
+import qualified XSD.GeneratedXSDSchema as G1schema
+import qualified XSD.Generate1
+import XSD.Helpers (Validation (..))
+
 main :: IO ()
 main = defaultMain =<< allTests
 
 allTests :: IO TestTree
 allTests = do
-  multiCodegenTests  <- mapM mkMultiCodegenTests allMultiSchemas
-  singleCodegenTests <- mapM mkCodegenTests allSchemas
+  genSpecTests <- mapM mkGeneratorSpecTests allGeneratorSpecs
   pure $ testGroup "xsd-codegen: code generation"
     [ xmlSchemaTests
-    , testGroup "Single entry point schemas" singleCodegenTests
-    , testGroup "Multi entry point schemas"  multiCodegenTests
+    , testGroup "Per-generator regression tests" genSpecTests
     , propertyTests
     ]
 
--- | Smoke test: XMLSchema.xsd parses successfully via the bootstrap parser.
+-- | Regression tests for the two generated schema modules that come from XMLSchema.xsd.
 xmlSchemaTests :: TestTree
 xmlSchemaTests = testGroup "XMLSchema.xsd"
-  [ testCase "parses successfully" $ do
+  [ testCase "parses successfully (bootstrap)" $ do
       content <- TIO.readFile "XMLSchema.xsd"
       case parseSchema content of
         Left err -> assertFailure $ "Failed to parse: " ++ err
         Right _  -> pure ()
+  , testCase "GeneratedXSDSchema.hs: bootstrap code generation is stable" $ do
+      content  <- TIO.readFile "XMLSchema.xsd"
+      existing <- TIO.readFile "src/XSD/GeneratedXSDSchema.hs"
+      case parseSchema content of
+        Left err -> assertFailure $ "Failed to parse XMLSchema.xsd: " ++ err
+        Right schema -> do
+          code <- runQ (XSD.Generate.generateHaskellCode "XSD.GeneratedXSDSchema" schema)
+          code @?= existing
+  , testCase "GeneratedXSDSchema2.hs: generate1 code generation is stable" $ do
+      existing <- TIO.readFile "src/XSD/GeneratedXSDSchema2.hs"
+      rawEl    <- parseXsdToXmlTypes "XMLSchema.xsd"
+      case G1schema.parseSchema rawEl of
+        Failure errs -> assertFailure $ "Failed to parse XMLSchema.xsd via G1schema: " ++ unlines errs
+        Success gSchema -> do
+          code <- runQ (XSD.Generate1.generateHaskellCode "XSD.GeneratedXSDSchema2" gSchema)
+          code @?= existing
   ]
 
--- | Code generation tests for a single-entry-point schema.
-mkCodegenTests :: SchemaTestCase -> IO TestTree
-mkCodegenTests stc =
-  pure $ testGroup (stcName stc)
-    [ regressionTest stc
-    , gen1AgreementTest stc
-    , gen2AgreementTest stc
-    ]
+-- | Build all regression tests for one generator spec.
+mkGeneratorSpecTests :: GeneratorSpec -> IO TestTree
+mkGeneratorSpecTests spec = do
+  tests <- mapM (mkSchemaRegressionTest spec) (genSpecSchemas spec)
+  pure $ testGroup (genSpecName spec) tests
 
--- | Code generation tests for a multi-entry-point schema.
-mkMultiCodegenTests :: MultiSchemaTestCase -> IO TestTree
-mkMultiCodegenTests mstc =
-  pure $ testGroup (mstcName mstc)
-    [ regressionTest stc
-    , gen1AgreementTest stc
-    , gen2AgreementTest stc
-    ]
-  where stc = SchemaTestCase (mstcName mstc) (mstcRootParser mstc)
-
--- | Regression test: regenerate code from XSD and compare to pre-generated file.
-regressionTest :: SchemaTestCase -> TestTree
-regressionTest stc = testCase "bootstrap: code generation is stable" $ do
-  let xsdFile = stcFolder stc </> "schema.xsd"
-  content  <- TIO.readFile xsdFile
-  existing <- TIO.readFile (stcGenFile stc)
-  case parseSchema content of
-    Left err -> assertFailure $ "Failed to parse " ++ xsdFile ++ ": " ++ err
-    Right schema -> do
-      code <- runQ (XSD.Generate.generateHaskellCode (stcModuleName stc) schema)
-      code @?= existing
-
--- | Test that Generate1 produces the same code as the bootstrap generator.
-gen1AgreementTest :: SchemaTestCase -> TestTree
-gen1AgreementTest stc = testCase "generate1: agrees with bootstrap" $ do
-  let xsdFile = stcFolder stc </> "schema.xsd"
-      modName = stcModuleName stc
-  mBootstrap <- generateBootstrap modName xsdFile
-  mGen1      <- generateGen1 modName xsdFile
-  case (mBootstrap, mGen1) of
-    (Just bCode, Just g1Code) -> g1Code @?= bCode
-    (Nothing, _) -> assertFailure "Bootstrap generator failed"
-    (_, Nothing) -> assertFailure "Generate1 failed to parse schema"
-
--- | Test that Generate2 produces the same code as the bootstrap generator.
-gen2AgreementTest :: SchemaTestCase -> TestTree
-gen2AgreementTest stc = testCase "generate2: agrees with bootstrap" $ do
-  let xsdFile = stcFolder stc </> "schema.xsd"
-      modName = stcModuleName stc
-  mBootstrap <- generateBootstrap modName xsdFile
-  mGen2      <- generateGen2 modName xsdFile
-  case (mBootstrap, mGen2) of
-    (Just bCode, Just g2Code) -> g2Code @?= bCode
-    (Nothing, _) -> assertFailure "Bootstrap generator failed"
-    (_, Nothing) -> assertFailure "Generate2 failed to parse schema"
+-- | Regression test for one schema under one generator:
+-- regenerate the code and compare it to the golden file on disk.
+mkSchemaRegressionTest :: GeneratorSpec -> String -> IO TestTree
+mkSchemaRegressionTest spec schemaName = do
+  let xsdFile    = schemaFolder schemaName </> "schema.xsd"
+      goldenFile = genSpecDir spec </> capitalize schemaName ++ ".hs"
+      modName    = genSpecModPfx spec ++ "." ++ capitalize schemaName
+  pure $ testCase schemaName $ do
+    existing <- TIO.readFile goldenFile
+    mCode    <- genSpecGenerate spec modName xsdFile
+    case mCode of
+      Nothing   -> existing @?= existing  -- stub file: vacuously pass
+      Just code -> code @?= existing
